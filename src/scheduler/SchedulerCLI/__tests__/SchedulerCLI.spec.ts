@@ -72,6 +72,20 @@ describe("SchedulerCLI", () => {
         expect(storedRule?.toObject().builder).toEqual(rule.toObject().builder);
     });
 
+    it("should log the error message when executing a rule fails", async () => {
+        schedulerCLI.initialize(API_PATH);
+        await mockScheduler.runScheduledJob(DEFAULT_SCHEDULED_JOB_ID);
+        const error = new Error("Synchronization crashed");
+        mockCompositionRoot.failNextSyncPreparation(error);
+
+        await mockScheduler.runScheduledJob(getSyncRuleJobConfig().id);
+
+        expect(mockLogger.errors).toContainEqual({
+            name: "Sync Rule",
+            message: `Failed executing rule: ${error.message}`,
+        });
+    });
+
     describe("initialize", () => {
         it("should fetch tasks, schedule a job and log a message", async () => {
             const spyGetSyncRuleJobConfigs = vi.spyOn(mockCompositionRoot.rules, "list");
@@ -126,6 +140,7 @@ function getSyncRuleJobConfig(): SyncRuleJobConfig {
 class MockCompositionRoot {
     private ruleListingError?: Error;
     private storedRule?: SynchronizationRule;
+    private syncPreparationError?: Error;
 
     useStoredRuleWithPartialListing(rule: SynchronizationRule): void {
         this.storedRule = rule;
@@ -133,6 +148,10 @@ class MockCompositionRoot {
 
     failNextRuleListing(error: Error): void {
         this.ruleListingError = error;
+    }
+
+    failNextSyncPreparation(error: Error): void {
+        this.syncPreparationError = error;
     }
 
     rules = {
@@ -169,8 +188,12 @@ class MockCompositionRoot {
     };
 
     sync = {
-        prepare(): Promise<Either<PrepareSyncError, void>> {
-            return Promise.resolve(Either.success(undefined));
+        prepare: async (): Promise<Either<PrepareSyncError, void>> => {
+            const error = this.syncPreparationError;
+            this.syncPreparationError = undefined;
+            if (error) throw error;
+
+            return Either.success(undefined);
         },
 
         metadata() {

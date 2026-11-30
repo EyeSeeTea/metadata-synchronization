@@ -27,6 +27,7 @@ import { SynchronizationType } from "../../../../../domain/synchronization/entit
 import i18n from "../../../../../utils/i18n";
 import { promiseMap } from "../../../../../utils/common";
 import { getValueForCollection } from "../../../../../utils/d2-ui-components";
+import { getErrorMessage } from "../../../../../utils/errors";
 import { getValidationMessages } from "../../../../../utils/old-validations";
 import {
     getUserInfo,
@@ -111,7 +112,7 @@ export const SyncRulesListPage: React.FC = () => {
                 paging: false,
             })
             .then(({ rows }) => setRows(rows))
-            .catch(error => snackbar.error(error instanceof Error ? error.message : String(error)));
+            .catch(error => snackbar.error(getErrorMessage(error)));
     }, [
         compositionRoot,
         refreshKey,
