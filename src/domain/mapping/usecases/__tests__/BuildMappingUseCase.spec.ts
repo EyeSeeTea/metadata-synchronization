@@ -1,4 +1,4 @@
-import { anything, instance, mock, strictEqual, when } from "ts-mockito";
+import { anything, instance, mock, strictEqual, verify, when } from "ts-mockito";
 import { DynamicRepositoryFactory } from "../../../common/factories/DynamicRepositoryFactory";
 import { Instance } from "../../../instance/entities/Instance";
 import { MetadataRepository } from "../../../metadata/repositories/MetadataRepository";
@@ -26,19 +26,69 @@ describe("BuildMappingUseCase", () => {
             });
 
             expect(mapping.mapping?.categoryOptionCombos).toEqual({
-                "hospitalisation-coc-Hospitalise": expect.objectContaining({ mappedId: EXCLUDED, conflicts: true }),
-                "hospitalisation-coc-Externe": expect.objectContaining({ mappedId: EXCLUDED, conflicts: true }),
+                hospitalisationCocHospitalise: expect.objectContaining({ mappedId: EXCLUDED, conflicts: true }),
+                hospitalisationCocExterne: expect.objectContaining({ mappedId: EXCLUDED, conflicts: true }),
             });
             expect(mapping.mapping?.categoryOptions).toEqual({
-                "hospitalisation-cat-hospitalisation-co-Hospitalise": expect.objectContaining({
+                "hospitalisationCat-hospitalisationCoHospitalise": expect.objectContaining({
                     mappedId: EXCLUDED,
                     conflicts: true,
                 }),
-                "hospitalisation-cat-hospitalisation-co-Externe": expect.objectContaining({
+                "hospitalisationCat-hospitalisationCoExterne": expect.objectContaining({
                     mappedId: EXCLUDED,
                     conflicts: true,
                 }),
             });
+        });
+    });
+
+    describe("data element whose category option combos exist in the destination", () => {
+        it("maps them by name without a conflict", async () => {
+            const { useCase, originInstance, destinationInstance } = givenABuildMappingUseCase({
+                origin: dataElementWithCombo("originDe", "originOwnership", ["Public", "Private"]),
+                destination: dataElementWithCombo("destDe", "ownership", ["Public", "Private"]),
+            });
+
+            const mapping = await useCase.execute({
+                originInstance,
+                destinationInstance,
+                originalId: "originDe",
+                mappedId: "destDe",
+            });
+
+            expect(mapping.mapping?.categoryOptionCombos).toEqual({
+                originOwnershipCocPublic: expect.objectContaining({
+                    mappedId: "ownershipCocPublic",
+                    mappedName: "Public",
+                    conflicts: false,
+                }),
+                originOwnershipCocPrivate: expect.objectContaining({
+                    mappedId: "ownershipCocPrivate",
+                    mappedName: "Private",
+                    conflicts: false,
+                }),
+            });
+            expect(mapping.mapping?.categoryOptions).toEqual({
+                "originOwnershipCat-originOwnershipCoPublic": expect.objectContaining({
+                    mappedId: "ownershipCoPublic",
+                    conflicts: false,
+                }),
+                "originOwnershipCat-originOwnershipCoPrivate": expect.objectContaining({
+                    mappedId: "ownershipCoPrivate",
+                    conflicts: false,
+                }),
+            });
+        });
+
+        it("does not search the destination instance for each disaggregation", async () => {
+            const { useCase, originInstance, destinationInstance, destinationRepository } = givenABuildMappingUseCase({
+                origin: dataElementWithCombo("originDe", "originOwnership", ["Public", "Private"]),
+                destination: dataElementWithCombo("destDe", "ownership", ["Public", "Private"]),
+            });
+
+            await useCase.execute({ originInstance, destinationInstance, originalId: "originDe", mappedId: "destDe" });
+
+            verify(destinationRepository.lookupSimilar(anything())).never();
         });
     });
 
@@ -79,16 +129,16 @@ function dataElementWithCombo(id: string, comboId: string, optionNames: string[]
             name: comboId,
             categories: [
                 {
-                    id: `${comboId}-cat`,
+                    id: `${comboId}Cat`,
                     categoryOptions: optionNames.map(name => ({
-                        id: `${comboId}-co-${name}`,
+                        id: `${comboId}Co${name}`,
                         name,
                         shortName: name,
                         code: name,
                     })),
                 },
             ],
-            categoryOptionCombos: optionNames.map(name => ({ id: `${comboId}-coc-${name}`, name })),
+            categoryOptionCombos: optionNames.map(name => ({ id: `${comboId}Coc${name}`, name })),
         },
     };
 }
@@ -121,14 +171,16 @@ function givenABuildMappingUseCase(options: { origin: object; destination: objec
     );
 
     const mockedRepositoryFactory = mock(DynamicRepositoryFactory);
-    when(mockedRepositoryFactory.metadataRepository(strictEqual(originInstance))).thenReturn(originRepository);
+    when(mockedRepositoryFactory.metadataRepository(strictEqual(originInstance))).thenReturn(
+        instance(originRepository)
+    );
     when(mockedRepositoryFactory.metadataRepository(strictEqual(destinationInstance))).thenReturn(
-        destinationRepository
+        instance(destinationRepository)
     );
 
     const useCase = new BuildMappingUseCase(instance(mockedRepositoryFactory), originInstance);
 
-    return { useCase, originInstance, destinationInstance };
+    return { useCase, originInstance, destinationInstance, destinationRepository };
 }
 
 function givenARepository(dataElement: object, defaultCoc: string, defaultCo: string): MetadataRepository {
@@ -139,7 +191,7 @@ function givenARepository(dataElement: object, defaultCoc: string, defaultCo: st
     when(mockedRepository.getDefaultIds("categoryOptionCombos")).thenResolve([defaultCoc]);
     when(mockedRepository.getDefaultIds("categoryOptions")).thenResolve([defaultCo]);
     when(mockedRepository.lookupSimilar(anything())).thenResolve({});
-    return instance(mockedRepository);
+    return mockedRepository;
 }
 
 export {};

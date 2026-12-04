@@ -282,12 +282,17 @@ export abstract class GenericMappingUseCase {
             const isOriginDefault = defaultFallback?.originIds.includes(cleanNestedMappedId(item.id)) ?? false;
             const defaultValue = (isOriginDefault && defaultFallback?.destinationId) || EXCLUDED_KEY;
 
-            const [candidate] = await this.autoMap({
-                destinationInstance,
-                selectedItem: { ...item, id: cleanNestedMappedId(item.id) },
-                defaultValue,
-                filter,
-            });
+            // Indicators carry an export option combo that has to be looked up remotely by id. Any other
+            // item can only map to one of the destination's own items, which are already loaded, so match
+            // locally: a remote name search per item is slow on large instances and times out via routes.
+            const [candidate] = item.aggregateExportCategoryOptionCombo
+                ? await this.autoMap({
+                      destinationInstance,
+                      selectedItem: { ...item, id: cleanNestedMappedId(item.id) },
+                      defaultValue,
+                      filter,
+                  })
+                : this.autoMapLocally(item, destinationMetadata, defaultValue);
             if (item.id && candidate) {
                 mapping[item.id] = {
                     ...candidate,
@@ -297,6 +302,37 @@ export abstract class GenericMappingUseCase {
         }
 
         return mapping;
+    }
+
+    private autoMapLocally(
+        item: CombinedMetadata,
+        destinationMetadata: CombinedMetadata[],
+        defaultValue: string
+    ): MetadataMapping[] {
+        const id = cleanNestedMappedId(item.id);
+        const candidates = destinationMetadata.map(destination => ({
+            ...destination,
+            id: cleanNestedMappedId(destination.id),
+        }));
+
+        const match =
+            _.find(candidates, ["id", id]) ??
+            (item.code ? _.find(candidates, ["code", item.code]) : undefined) ??
+            (item.name ? _.find(candidates, ["name", item.name]) : undefined) ??
+            candidates.find(candidate => matchesNameTokens(item.name, candidate.name));
+
+        const mapped = match ?? { id: defaultValue, name: "", code: defaultValue, level: undefined };
+
+        return [
+            {
+                mappedId: mapped.id,
+                mappedName: mapped.name,
+                mappedCode: mapped.code,
+                mappedLevel: mapped.level,
+                code: item.code,
+                global: false,
+            },
+        ];
     }
 
     protected async autoMapProgramStages(
@@ -432,6 +468,16 @@ export abstract class GenericMappingUseCase {
 
         return [...dataElementsOption1, ...dataElementsOption2];
     }
+}
+
+// Same idea as the DHIS2 "token" filter used by lookupSimilar: every word of the query must start a
+// word of the candidate name (case-insensitive).
+function matchesNameTokens(query: string | undefined, name: string | undefined): boolean {
+    const queryTokens = _.words(query?.toLowerCase());
+    const nameTokens = _.words(name?.toLowerCase());
+    return (
+        queryTokens.length > 0 && queryTokens.every(token => nameTokens.some(nameToken => nameToken.startsWith(token)))
+    );
 }
 
 interface CombinedMetadata {
