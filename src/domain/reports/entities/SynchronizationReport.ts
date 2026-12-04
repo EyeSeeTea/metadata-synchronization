@@ -16,6 +16,7 @@ export class SynchronizationReport implements SynchronizationReportData {
     public readonly date: Date;
     public readonly user: string;
     public readonly syncRule?: string | undefined;
+    public readonly labels?: ReadonlyArray<string>;
     public readonly packageImport?: boolean | undefined;
     public readonly type: SynchronizationType;
     public readonly dataStats?: AggregatedDataStats[] | EventsDataStats[] | undefined;
@@ -28,6 +29,7 @@ export class SynchronizationReport implements SynchronizationReportData {
         this.status = syncReport.status;
         this.types = syncReport.types;
         this.syncRule = syncReport.syncRule;
+        this.labels = syncReport.labels;
         this.deletedSyncRuleLabel = syncReport.deletedSyncRuleLabel;
         this.type = syncReport.type;
         this.dataStats = syncReport.dataStats;
@@ -84,6 +86,7 @@ export class SynchronizationReport implements SynchronizationReportData {
             status: this.status,
             types: this.types,
             syncRule: this.syncRule,
+            labels: this.labels,
             packageImport: this.packageImport,
             deletedSyncRuleLabel: this.deletedSyncRuleLabel,
             type: this.type,
@@ -120,6 +123,7 @@ export interface SynchronizationReportData {
     status: SynchronizationReportStatus;
     types: string[];
     syncRule?: string;
+    labels?: ReadonlyArray<string>;
     packageImport?: boolean;
     deletedSyncRuleLabel?: string;
     type: SynchronizationType;

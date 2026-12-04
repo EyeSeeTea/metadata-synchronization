@@ -145,7 +145,7 @@ export abstract class GenericSyncUseCase {
     }
 
     private async buildSyncReport(useAggregatedDataExchange?: boolean): Promise<SynchronizationReport> {
-        const { syncRule } = this.builder;
+        const { syncRule, labels } = this.builder;
         const metadataPackage = await this.extractMetadata();
         const dataStats = useAggregatedDataExchange ? undefined : await this.buildDataStats();
         const currentUser = await this.api.currentUser.get({ fields: { username: true } }).getData();
@@ -155,6 +155,7 @@ export abstract class GenericSyncUseCase {
             types: _.keys(metadataPackage),
             status: "RUNNING" as SynchronizationReportStatus,
             syncRule,
+            labels,
             type: this.type,
             dataStats,
         });

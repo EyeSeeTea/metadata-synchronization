@@ -4,6 +4,8 @@ import {
     getWmrSubmitTarget,
     isWmrAggregationEnabled,
     wmrFlowDefinitions,
+    wmrHistoryLabels,
+    wmrSubmissionLabels,
 } from "../WmrFlowKind";
 
 const sierraLeone = { id: "ImspTQPwCqd", name: "Sierra Leone", path: "/ImspTQPwCqd" };
@@ -32,6 +34,15 @@ describe("WmrFlowKind", () => {
                 targetOrgUnit: "mapping",
                 aggregation: "always",
                 aggregationType: "MONTHLY",
+            });
+        });
+    });
+
+    describe("step 4 labels", () => {
+        it("labels each flow's submissions and lists both for the WMR history", () => {
+            expect({ wmrSubmissionLabels, wmrHistoryLabels }).toEqual({
+                wmrSubmissionLabels: { global: "wmr-global-step4-sync", regional: "wmr-regional-step4-sync" },
+                wmrHistoryLabels: ["wmr-global-step4-sync", "wmr-regional-step4-sync"],
             });
         });
     });

@@ -181,11 +181,10 @@ export function useSyncLocalWmr() {
             monthRange: regionalMonthRange,
         });
 
-        const year = getWmrReportedYear(syncRuleUpdated.dataParams);
-        const periods = definition.sourcePeriodType === "Monthly" ? getWmrRangeMonths(regionalMonthRange) : [year];
-
         loading.show();
         try {
+            const year = getWmrReportedYear(syncRuleUpdated.dataParams);
+            const periods = definition.sourcePeriodType === "Monthly" ? getWmrRangeMonths(regionalMonthRange) : [year];
             const result = await compositionRoot.sync.prepare(syncRuleUpdated.type, syncRuleUpdated.toBuilder());
 
             const synchronize = async (dryRun: boolean) => {

@@ -130,6 +130,8 @@ describe("useSyncRemoteWmr submission readiness", () => {
 
         expect(mocks.prepare).toHaveBeenCalledTimes(1);
         expect(mocks.syncDataset).toHaveBeenCalledTimes(1);
+        expect(mocks.syncDataset).toHaveBeenCalledWith({ labels: ["wmr-global-step4-sync"] });
+        expect(mocks.prepare.mock.calls[0]?.[1]).toEqual({ labels: ["wmr-global-step4-sync"] });
         expect(execute).toHaveBeenCalledWith({
             orgUnitIdOverride: "target-ou",
             periods: ["2026"],
@@ -167,6 +169,7 @@ describe("useSyncRemoteWmr submission readiness", () => {
         });
         expect(ruleUpdated.updateDataSyncEnableAggregation).toHaveBeenCalledWith(false);
         expect(ruleUpdated.updateDataSyncOrgUnitPaths).toHaveBeenCalledWith(["/country/parent"]);
+        expect(mocks.syncDataset).toHaveBeenCalledWith({ labels: ["wmr-regional-step4-sync"] });
         expect(execute).toHaveBeenCalledWith({
             orgUnitIdOverride: undefined,
             periods: ["202601", "202602", "202603"],

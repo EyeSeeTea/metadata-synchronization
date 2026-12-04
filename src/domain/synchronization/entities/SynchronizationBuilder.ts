@@ -10,6 +10,7 @@ export interface SynchronizationBuilder {
     excludedIds: string[];
     metadataTypes?: string[];
     syncRule?: string;
+    labels?: ReadonlyArray<string>;
     syncParams?: MetadataSynchronizationParams;
     dataParams?: DataSynchronizationParams;
 }

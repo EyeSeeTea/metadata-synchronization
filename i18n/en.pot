@@ -347,6 +347,9 @@ msgstr "(package import)"
 msgid "(manual synchronization)"
 msgstr "(manual synchronization)"
 
+msgid "Labels"
+msgstr "Labels"
+
 msgid "Type"
 msgstr "Type"
 

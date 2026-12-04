@@ -343,6 +343,9 @@ msgstr ""
 msgid "(manual synchronization)"
 msgstr ""
 
+msgid "Labels"
+msgstr "Labels"
+
 msgid "Type"
 msgstr ""
 

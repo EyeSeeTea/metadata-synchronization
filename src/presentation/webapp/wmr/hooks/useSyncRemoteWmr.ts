@@ -15,6 +15,7 @@ import {
     getWmrSubmitTarget,
     WmrSubmitTarget,
     wmrFlowDefinitions,
+    wmrSubmissionLabels,
 } from "../../../../domain/entities/wmr/entities/WmrFlowKind";
 
 export type WmrRemoteSyncResult = Readonly<
@@ -130,15 +131,16 @@ export function useSyncRemoteWmr(options: UseSyncRemoteWmrOptions) {
             .updateDataSyncAggregationType(undefined)
             .updateDataSyncOrgUnitPaths([...orgUnitPaths])
             .updateBuilderDataParams({ runAnalyticsBefore: false, runAnalyticsAfter: false });
-        const periods =
-            flowKind === "regional"
-                ? getWmrRangeMonths(regionalMonthRange)
-                : [getWmrReportedYear(syncRuleUpdated.dataParams)];
         loading.show();
 
         try {
-            const result = await compositionRoot.sync.prepare(syncRuleUpdated.type, syncRuleUpdated.toBuilder());
-            const sync = compositionRoot.wmr.syncDataset(syncRuleUpdated.toBuilder());
+            const periods =
+                flowKind === "regional"
+                    ? getWmrRangeMonths(regionalMonthRange)
+                    : [getWmrReportedYear(syncRuleUpdated.dataParams)];
+            const builder = { ...syncRuleUpdated.toBuilder(), labels: [wmrSubmissionLabels[syncRule.flow.kind]] };
+            const result = await compositionRoot.sync.prepare(syncRuleUpdated.type, builder);
+            const sync = compositionRoot.wmr.syncDataset(builder);
 
             const synchronize = async () => {
                 for await (const { message, syncReport, done } of sync.execute({

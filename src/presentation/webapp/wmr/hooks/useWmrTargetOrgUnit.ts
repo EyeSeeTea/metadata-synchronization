@@ -27,12 +27,13 @@ export function useWmrTargetOrgUnit(instance: Maybe<Instance>) {
     const saveTargetOrgUnit = React.useCallback(
         (orgUnitId: Id) => {
             if (!instanceId) return;
+            if (loaded?.instanceId === instanceId && loaded.orgUnitId === orgUnitId) return;
             compositionRoot.wmr.saveTargetOrgUnit(instanceId, orgUnitId).run(
-                () => {},
+                () => setLoaded({ instanceId, orgUnitId }),
                 error => console.error(error)
             );
         },
-        [compositionRoot.wmr, instanceId]
+        [compositionRoot.wmr, instanceId, loaded]
     );
 
     const savedTargetOrgUnit: SavedTargetOrgUnit =
