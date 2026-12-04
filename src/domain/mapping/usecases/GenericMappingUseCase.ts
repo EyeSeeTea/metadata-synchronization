@@ -88,6 +88,10 @@ export abstract class GenericMappingUseCase {
             .metadataRepository(originInstance)
             .getDefaultIds("categoryOptionCombos");
 
+        const defaultOriginCategoryOption = await this.repositoryFactory
+            .metadataRepository(originInstance)
+            .getDefaultIds("categoryOptions");
+
         const defaultDestinationCategoryOptionCombo = await this.repositoryFactory
             .metadataRepository(destinationInstance)
             .getDefaultIds("categoryOptionCombos");
@@ -106,30 +110,29 @@ export abstract class GenericMappingUseCase {
 
         const categoryCombos = this.autoMapCategoryCombo(originMetadata, destinationItem);
 
-        // A destination with a real category combo (e.g. Gender) doesn't offer "default" as a
-        // candidate, so the origin's default category option never matches. Fall back to the
-        // destination default (not EXCLUDED_KEY) to avoid a false mapping conflict.
+        // "default" has a different UID per instance and a destination with a real category combo
+        // (e.g. Gender) doesn't offer it as a candidate, so the origin default never matches.
+        // Only the origin default falls back to the destination default; any other unmatched
+        // item stays EXCLUDED_KEY so the mapping is flagged as a conflict.
         const categoryOptions = await this.autoMapCollection(
             destinationInstance,
             this.getCategoryOptions(originMetadata),
             this.getCategoryOptions(destinationItem),
-            defaultDestinationCategoryOption[0]
+            { originIds: defaultOriginCategoryOption, destinationId: defaultDestinationCategoryOption[0] }
         );
 
-        // The "default" combo has a different UID per instance, so it never matches by UID/code/name.
-        // Fall back to the destination default (not EXCLUDED_KEY) to avoid a false mapping conflict.
         const categoryOptionCombos = await this.autoMapCollection(
             destinationInstance,
             this.getCategoryOptionCombos(originMetadata, defaultOriginCategoryOptionCombo[0]),
             this.getCategoryOptionCombos(destinationItem, defaultDestinationCategoryOptionCombo[0]),
-            defaultDestinationCategoryOptionCombo[0]
+            { originIds: defaultOriginCategoryOptionCombo, destinationId: defaultDestinationCategoryOptionCombo[0] }
         );
 
         const attributeOptionCombos = await this.autoMapCollection(
             destinationInstance,
             this.getAttributeOptionCombos(originMetadata, defaultOriginCategoryOptionCombo[0]),
             this.getAttributeOptionCombos(destinationItem, defaultDestinationCategoryOptionCombo[0]),
-            defaultDestinationCategoryOptionCombo[0]
+            { originIds: defaultOriginCategoryOptionCombo, destinationId: defaultDestinationCategoryOptionCombo[0] }
         );
 
         const options =
@@ -266,7 +269,7 @@ export abstract class GenericMappingUseCase {
         destinationInstance: DataSource,
         originMetadata: CombinedMetadata[],
         destinationMetadata: CombinedMetadata[],
-        defaultValue: string = EXCLUDED_KEY
+        defaultFallback?: { originIds: string[]; destinationId?: string }
     ) {
         if (originMetadata.length === 0) return {};
         const filter = _.compact(destinationMetadata.map(({ id }) => cleanNestedMappedId(id)));
@@ -276,6 +279,9 @@ export abstract class GenericMappingUseCase {
         } = {};
 
         for (const item of originMetadata) {
+            const isOriginDefault = defaultFallback?.originIds.includes(cleanNestedMappedId(item.id)) ?? false;
+            const defaultValue = (isOriginDefault && defaultFallback?.destinationId) || EXCLUDED_KEY;
+
             const [candidate] = await this.autoMap({
                 destinationInstance,
                 selectedItem: { ...item, id: cleanNestedMappedId(item.id) },
