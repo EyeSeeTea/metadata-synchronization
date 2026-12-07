@@ -88,6 +88,10 @@ export abstract class GenericMappingUseCase {
             .metadataRepository(originInstance)
             .getDefaultIds("categoryOptionCombos");
 
+        const defaultOriginCategoryOption = await this.repositoryFactory
+            .metadataRepository(originInstance)
+            .getDefaultIds("categoryOptions");
+
         const defaultDestinationCategoryOptionCombo = await this.repositoryFactory
             .metadataRepository(destinationInstance)
             .getDefaultIds("categoryOptionCombos");
@@ -106,30 +110,29 @@ export abstract class GenericMappingUseCase {
 
         const categoryCombos = this.autoMapCategoryCombo(originMetadata, destinationItem);
 
-        // A destination with a real category combo (e.g. Gender) doesn't offer "default" as a
-        // candidate, so the origin's default category option never matches. Fall back to the
-        // destination default (not EXCLUDED_KEY) to avoid a false mapping conflict.
+        // "default" has a different UID per instance and a destination with a real category combo
+        // (e.g. Gender) doesn't offer it as a candidate, so the origin default never matches.
+        // Only the origin default falls back to the destination default; any other unmatched
+        // item stays EXCLUDED_KEY so the mapping is flagged as a conflict.
         const categoryOptions = await this.autoMapCollection(
             destinationInstance,
             this.getCategoryOptions(originMetadata),
             this.getCategoryOptions(destinationItem),
-            defaultDestinationCategoryOption[0]
+            { originIds: defaultOriginCategoryOption, destinationId: defaultDestinationCategoryOption[0] }
         );
 
-        // The "default" combo has a different UID per instance, so it never matches by UID/code/name.
-        // Fall back to the destination default (not EXCLUDED_KEY) to avoid a false mapping conflict.
         const categoryOptionCombos = await this.autoMapCollection(
             destinationInstance,
             this.getCategoryOptionCombos(originMetadata, defaultOriginCategoryOptionCombo[0]),
             this.getCategoryOptionCombos(destinationItem, defaultDestinationCategoryOptionCombo[0]),
-            defaultDestinationCategoryOptionCombo[0]
+            { originIds: defaultOriginCategoryOptionCombo, destinationId: defaultDestinationCategoryOptionCombo[0] }
         );
 
         const attributeOptionCombos = await this.autoMapCollection(
             destinationInstance,
             this.getAttributeOptionCombos(originMetadata, defaultOriginCategoryOptionCombo[0]),
             this.getAttributeOptionCombos(destinationItem, defaultDestinationCategoryOptionCombo[0]),
-            defaultDestinationCategoryOptionCombo[0]
+            { originIds: defaultOriginCategoryOptionCombo, destinationId: defaultDestinationCategoryOptionCombo[0] }
         );
 
         const options =
@@ -266,7 +269,7 @@ export abstract class GenericMappingUseCase {
         destinationInstance: DataSource,
         originMetadata: CombinedMetadata[],
         destinationMetadata: CombinedMetadata[],
-        defaultValue: string = EXCLUDED_KEY
+        defaultFallback?: { originIds: string[]; destinationId?: string }
     ) {
         if (originMetadata.length === 0) return {};
         const filter = _.compact(destinationMetadata.map(({ id }) => cleanNestedMappedId(id)));
@@ -276,12 +279,20 @@ export abstract class GenericMappingUseCase {
         } = {};
 
         for (const item of originMetadata) {
-            const [candidate] = await this.autoMap({
-                destinationInstance,
-                selectedItem: { ...item, id: cleanNestedMappedId(item.id) },
-                defaultValue,
-                filter,
-            });
+            const isOriginDefault = defaultFallback?.originIds.includes(cleanNestedMappedId(item.id)) ?? false;
+            const defaultValue = (isOriginDefault && defaultFallback?.destinationId) || EXCLUDED_KEY;
+
+            // Indicators carry an export option combo that has to be looked up remotely by id. Any other
+            // item can only map to one of the destination's own items, which are already loaded, so match
+            // locally: a remote name search per item is slow on large instances and times out via routes.
+            const [candidate] = item.aggregateExportCategoryOptionCombo
+                ? await this.autoMap({
+                      destinationInstance,
+                      selectedItem: { ...item, id: cleanNestedMappedId(item.id) },
+                      defaultValue,
+                      filter,
+                  })
+                : this.autoMapLocally(item, destinationMetadata, defaultValue);
             if (item.id && candidate) {
                 mapping[item.id] = {
                     ...candidate,
@@ -291,6 +302,37 @@ export abstract class GenericMappingUseCase {
         }
 
         return mapping;
+    }
+
+    private autoMapLocally(
+        item: CombinedMetadata,
+        destinationMetadata: CombinedMetadata[],
+        defaultValue: string
+    ): MetadataMapping[] {
+        const id = cleanNestedMappedId(item.id);
+        const candidates = destinationMetadata.map(destination => ({
+            ...destination,
+            id: cleanNestedMappedId(destination.id),
+        }));
+
+        const match =
+            _.find(candidates, ["id", id]) ??
+            (item.code ? _.find(candidates, ["code", item.code]) : undefined) ??
+            (item.name ? _.find(candidates, ["name", item.name]) : undefined) ??
+            candidates.find(candidate => matchesNameTokens(item.name, candidate.name));
+
+        const mapped = match ?? { id: defaultValue, name: "", code: defaultValue, level: undefined };
+
+        return [
+            {
+                mappedId: mapped.id,
+                mappedName: mapped.name,
+                mappedCode: mapped.code,
+                mappedLevel: mapped.level,
+                code: item.code,
+                global: false,
+            },
+        ];
     }
 
     protected async autoMapProgramStages(
@@ -426,6 +468,16 @@ export abstract class GenericMappingUseCase {
 
         return [...dataElementsOption1, ...dataElementsOption2];
     }
+}
+
+// Same idea as the DHIS2 "token" filter used by lookupSimilar: every word of the query must start a
+// word of the candidate name (case-insensitive).
+function matchesNameTokens(query: string | undefined, name: string | undefined): boolean {
+    const queryTokens = _.words(query?.toLowerCase());
+    const nameTokens = _.words(name?.toLowerCase());
+    return (
+        queryTokens.length > 0 && queryTokens.every(token => nameTokens.some(nameToken => nameToken.startsWith(token)))
+    );
 }
 
 interface CombinedMetadata {
