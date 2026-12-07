@@ -104,6 +104,7 @@ export function describeWmrSkippedMappings(
         dataSet: flow.destination.name,
         rows,
         interpolation: { escapeValue: false },
+        nsSeparator: false,
     });
 }
 
