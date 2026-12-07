@@ -15,8 +15,16 @@ import { promiseMap } from "../../../../utils/common";
 import { SynchronizationReport } from "../../../reports/entities/SynchronizationReport";
 import { Maybe } from "../../../../types/utils";
 import { Id } from "../../../common/entities/Schemas";
+import { MetadataMappingDictionary } from "../../../mapping/entities/MetadataMapping";
+
+// localWrite: step 3, with the target instance mapping already narrowed to the destination and on local defaults.
+// submit: step 4, the Country Sync ids are shared, so only the org units of the target instance mapping apply.
+export type WmrSyncMapping = Readonly<
+    { type: "localWrite"; dictionary: MetadataMappingDictionary } | { type: "submit" }
+>;
 
 export type WmrAggregatedSyncOptions = Readonly<{
+    mapping: WmrSyncMapping;
     orgUnitIdOverride?: Maybe<Id>;
     periods?: ReadonlyArray<string>;
     targetDataSetId?: Id;
@@ -30,10 +38,11 @@ export class WmrAggregatedSyncUseCase extends GenericSyncUseCase {
     public orgUnitIdOverride: Maybe<Id>;
     public periods: ReadonlyArray<string> | undefined;
     public targetDataSetId: Maybe<Id>;
+    public syncMapping: Maybe<WmrSyncMapping>;
 
     // TODO: review typings for this generator
     public async *execute(
-        options: WmrAggregatedSyncOptions = {}
+        options?: WmrAggregatedSyncOptions
     ): AsyncGenerator<
         | { message: string; syncReport?: undefined; done?: undefined }
         | { syncReport: SynchronizationReport; message?: undefined; done?: undefined }
@@ -41,9 +50,10 @@ export class WmrAggregatedSyncUseCase extends GenericSyncUseCase {
         SynchronizationReport,
         unknown
     > {
-        this.orgUnitIdOverride = options.orgUnitIdOverride;
-        this.periods = options.periods;
-        this.targetDataSetId = options.targetDataSetId;
+        this.orgUnitIdOverride = options?.orgUnitIdOverride;
+        this.periods = options?.periods;
+        this.targetDataSetId = options?.targetDataSetId;
+        this.syncMapping = options?.mapping;
         yield* super.execute();
         return undefined as unknown as SynchronizationReport;
     }
@@ -167,7 +177,7 @@ export class WmrAggregatedSyncUseCase extends GenericSyncUseCase {
         const metadataRepository = await this.getMetadataRepository();
         const remoteMetadataRepository = await this.getMetadataRepository(instance);
         const aggregatedRepository = await this.getAggregatedRepository();
-        const mapping = await this.getMapping(instance);
+        const mapping = await this.getWmrMapping(instance);
         const { dataParams = {} } = this.builder;
 
         const eventMapper = await createAggregatedPayloadMapper(
@@ -179,6 +189,20 @@ export class WmrAggregatedSyncUseCase extends GenericSyncUseCase {
         );
 
         return (await eventMapper.map(payload)) as AggregatedPackage;
+    }
+
+    private async getWmrMapping(instance: Instance): Promise<MetadataMappingDictionary> {
+        const syncMapping = this.syncMapping;
+        if (!syncMapping) throw new Error("WMR sync mapping not provided");
+
+        switch (syncMapping.type) {
+            case "localWrite":
+                return syncMapping.dictionary;
+            case "submit": {
+                const { organisationUnits = {} } = await this.getMapping(instance);
+                return { organisationUnits };
+            }
+        }
     }
 
     public filterPayload(payload: AggregatedPackage, filter: AggregatedPackage): AggregatedPackage {

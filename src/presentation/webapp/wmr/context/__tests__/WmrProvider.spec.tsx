@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom";
 import { act } from "react-dom/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Instance } from "../../../../../domain/instance/entities/Instance";
 import { WmrContext, WmrContextState } from "../WmrContext";
 import { WmrProvider } from "../WmrProvider";
 
@@ -12,6 +13,36 @@ vi.mock("../../../../react/core/contexts/AppContext", () => ({
 
 const container = document.createElement("div");
 let context: WmrContextState | undefined;
+
+const whoInstance = Instance.build({ id: "whoInstance", name: "WHO", type: "dhis", url: "https://who.example" });
+const otherInstance = Instance.build({
+    id: "otherInstance",
+    name: "Other",
+    type: "dhis",
+    url: "https://other.example",
+});
+
+function renderProvider() {
+    act(() => {
+        ReactDOM.render(
+            <WmrProvider>
+                <Probe />
+            </WmrProvider>,
+            container
+        );
+    });
+}
+
+function givenPreparedRule() {
+    const syncRule = context?.syncRule;
+    if (!syncRule) throw new Error("WMR sync rule not provided");
+    syncRule.rule = syncRule.rule.updateBuilder({ metadataIds: ["redopCases1"] }).updateDataSyncPeriod("THIS_QUARTER");
+}
+
+function preparedRule() {
+    const rule = context?.syncRule?.rule;
+    return { metadataIds: rule?.metadataIds, period: rule?.dataParams.period };
+}
 
 function Probe() {
     context = React.useContext(WmrContext) ?? undefined;
@@ -27,14 +58,7 @@ describe("WmrProvider", () => {
     });
 
     it("keeps wrapped setter identities stable and invalidates preparation when values change", () => {
-        act(() => {
-            ReactDOM.render(
-                <WmrProvider>
-                    <Probe />
-                </WmrProvider>,
-                container
-            );
-        });
+        renderProvider();
         const initialSetters = {
             outputUnits: context?.setRegionalOutputOrgUnits,
             targetInstance: context?.setTargetInstance,
@@ -51,14 +75,7 @@ describe("WmrProvider", () => {
         });
         expect(context?.regionalPrepared).toBe(false);
 
-        act(() => {
-            ReactDOM.render(
-                <WmrProvider>
-                    <Probe />
-                </WmrProvider>,
-                container
-            );
-        });
+        renderProvider();
         expect(context?.setRegionalOutputOrgUnits).toBe(initialSetters.outputUnits);
         expect(context?.setTargetInstance).toBe(initialSetters.targetInstance);
         expect(context?.setOrgUnitMapping).toBe(initialSetters.mapping);
@@ -66,14 +83,7 @@ describe("WmrProvider", () => {
     });
 
     it("clears the selected destination dataset and preparation when target instance changes", () => {
-        act(() => {
-            ReactDOM.render(
-                <WmrProvider>
-                    <Probe />
-                </WmrProvider>,
-                container
-            );
-        });
+        renderProvider();
         act(() => {
             context?.setTargetDataSetId("selected-dataset");
             context?.setRegionalPrepared(true);
@@ -86,5 +96,27 @@ describe("WmrProvider", () => {
 
         expect(context?.targetDataSetId).toBeUndefined();
         expect(context?.regionalPrepared).toBe(false);
+    });
+
+    describe("when the target instance changes", () => {
+        it("clears the prepared data elements and keeps the period", () => {
+            renderProvider();
+            act(() => context?.setTargetInstance(whoInstance));
+            givenPreparedRule();
+
+            act(() => context?.setTargetInstance(otherInstance));
+
+            expect(preparedRule()).toEqual({ metadataIds: [], period: "THIS_QUARTER" });
+        });
+
+        it("keeps the prepared data elements when the same instance is selected again", () => {
+            renderProvider();
+            act(() => context?.setTargetInstance(whoInstance));
+            givenPreparedRule();
+
+            act(() => context?.setTargetInstance(Instance.build(whoInstance.toObject())));
+
+            expect(preparedRule()).toEqual({ metadataIds: ["redopCases1"], period: "THIS_QUARTER" });
+        });
     });
 });

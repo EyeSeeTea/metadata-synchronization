@@ -3011,6 +3011,9 @@ msgstr ""
 "No writable Monthly data sets were found on the target instance. Ask an "
 "administrator for data write access to an AFRO Monthly data set."
 
+msgid "Failed to load data elements mapping"
+msgstr "Failed to load data elements mapping"
+
 msgid "Synchronization did not return a report."
 msgstr "Synchronization did not return a report."
 
@@ -3025,6 +3028,19 @@ msgstr "The {{ignored}} values were already up to date"
 
 msgid "There are no values for the mapped data elements in the period"
 msgstr "There are no values for the mapped data elements in the period"
+
+msgid ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
+msgid_plural ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
+msgstr[0] ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
+msgstr[1] ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
 
 msgid "No mapped data elements found for the selected data set."
 msgstr "No mapped data elements found for the selected data set."

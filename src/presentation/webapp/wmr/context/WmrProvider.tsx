@@ -74,6 +74,11 @@ export function WmrProvider({ children }: { children: React.ReactNode }) {
         [flowKind]
     );
 
+    const targetInstanceId = targetInstance?.id;
+    React.useEffect(() => {
+        syncRuleRef.current.rule = syncRuleRef.current.rule.updateBuilder({ metadataIds: [] });
+    }, [targetInstanceId]);
+
     const setTargetInstanceWithInvalidation = React.useCallback((instance: Maybe<Instance>) => {
         setTargetInstance(instance);
         setTargetDataSetId(undefined);

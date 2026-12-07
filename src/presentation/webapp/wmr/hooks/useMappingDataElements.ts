@@ -1,10 +1,12 @@
-import _ from "lodash";
 import React from "react";
 import { useLoading, useSnackbar } from "@eyeseetea/d2-ui-components";
 import { Id } from "../../../../domain/common/entities/Schemas";
 import { useAppContext } from "../../../react/core/contexts/AppContext";
 import { WmrSettings } from "../../../../domain/entities/wmr/entities/WmrSettings";
 import { Maybe } from "../../../../types/utils";
+import { WmrDataMappingSelection } from "../../../../domain/entities/wmr/entities/WmrDataMapping";
+import i18n from "../../../../utils/i18n";
+import { useWmrContext } from "../context/WmrContext";
 
 /**
  * Keep the global mapping store intact, but scope the IDs used by a WMR sync
@@ -33,54 +35,34 @@ export function getWmrSyncIds(
     return { metadataIds, mappedIndicatorIds: filterMappedDataElementIds(metadataIds, indicatorIds) };
 }
 
-export function useMappingDataElements(dataElementsFrom: "LOCAL" | "REMOTE", sourceDataElementIds?: ReadonlyArray<Id>) {
+export function useMappingDataElements(): Readonly<{ dataMapping: Maybe<WmrDataMappingSelection> }> {
     const { compositionRoot } = useAppContext();
-    const [dataElementsToMigrate, setDataElementsToMigrate] = React.useState<Id[]>([]);
+    const { targetInstance, syncRule } = useWmrContext();
+    const [dataMapping, setDataMapping] = React.useState<Maybe<WmrDataMappingSelection>>();
     const loading = useLoading();
     const snackbar = useSnackbar();
+    const destinationIds = syncRule?.flow?.destination.dataElementsIds;
 
     React.useEffect(() => {
-        async function getInstance() {
-            loading.show();
-            try {
-                const instanceResult = await compositionRoot.instances.getById(WmrSettings.LOCAL_INSTANCE_ID);
+        setDataMapping(undefined);
+        if (!targetInstance || !destinationIds) return;
 
-                await instanceResult.match({
-                    error: async () => {
-                        snackbar.error("Failed to load LOCAL instance");
-                        loading.hide();
-                    },
-                    success: async instance => {
-                        const dataSourceMapping = await compositionRoot.mapping.get({
-                            type: "instance",
-                            id: instance.id,
-                        });
-                        const mapping = dataSourceMapping?.mappingDictionary ?? {};
-                        const selectedMappings = _(mapping.aggregatedDataElements)
-                            .toPairs()
-                            .filter(([sourceDataElementId]) =>
-                                sourceDataElementIds ? sourceDataElementIds.includes(sourceDataElementId) : true
-                            )
-                            .value();
-                        const dataElementsIds =
-                            dataElementsFrom === "LOCAL"
-                                ? selectedMappings.map(([sourceDataElementId]) => sourceDataElementId)
-                                : _(selectedMappings)
-                                      .map(([, mapping]) => mapping.mappedId)
-                                      .compact()
-                                      .value();
-                        setDataElementsToMigrate(dataElementsIds);
-                        loading.hide();
-                    },
-                });
-            } catch (error: any) {
-                snackbar.error("Failed to load data elements mapping");
-                loading.hide();
-            }
-        }
+        let active = true;
+        loading.show();
+        compositionRoot.wmr
+            .getDataMapping(targetInstance, destinationIds)
+            .then(selection => {
+                if (active) setDataMapping(selection);
+            })
+            .catch((error: Error) =>
+                snackbar.error(`${i18n.t("Failed to load data elements mapping")}: ${error.message}`)
+            )
+            .finally(() => loading.hide());
 
-        getInstance();
-    }, [compositionRoot, dataElementsFrom, loading, snackbar, sourceDataElementIds]);
+        return () => {
+            active = false;
+        };
+    }, [compositionRoot, destinationIds, loading, snackbar, targetInstance]);
 
-    return { dataElementsToMigrate };
+    return { dataMapping };
 }

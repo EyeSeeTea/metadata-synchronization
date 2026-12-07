@@ -19,6 +19,9 @@ import {
     wmrFlowDefinitions,
 } from "../../../../domain/entities/wmr/entities/WmrFlowKind";
 import { SynchronizationRule } from "../../../../domain/rules/entities/SynchronizationRule";
+import { WmrFlow, WmrSettings } from "../../../../domain/entities/wmr/entities/WmrSettings";
+import { filterBySources, WmrSkippedMapping } from "../../../../domain/entities/wmr/entities/WmrDataMapping";
+import { Maybe } from "../../../../types/utils";
 import { getWmrSyncIds, useMappingDataElements, WmrSyncIds } from "./useMappingDataElements";
 
 export type WmrLocalSyncResult = Readonly<{
@@ -80,6 +83,30 @@ export async function syncWithDryRun(
     return dryRunResult.type === "error" ? dryRunResult : summarizeWmrLocalSync(await synchronize(false));
 }
 
+export function describeWmrSkippedMappings(
+    skipped: ReadonlyArray<WmrSkippedMapping>,
+    flow: Pick<WmrFlow, "source" | "destination">
+): Maybe<string> {
+    if (skipped.length === 0) return undefined;
+
+    const sourceNames = new Map(
+        [...flow.source.dataElements, ...flow.source.indicators].map(({ id, name }) => [id, name])
+    );
+    const rows = skipped
+        .map(
+            ({ sourceId, mappedId, mappedName }) =>
+                `${sourceNames.get(sourceId) ?? sourceId} → ${mappedName ?? mappedId}`
+        )
+        .join(", ");
+
+    return i18n.t("{{count}} mapped rows are not in {{dataSet}} and were not synchronized: {{rows}}", {
+        count: skipped.length,
+        dataSet: flow.destination.name,
+        rows,
+        interpolation: { escapeValue: false },
+    });
+}
+
 export type WmrLocalSyncRuleParams = Readonly<{
     definition: WmrFlowDefinition;
     syncIds: WmrSyncIds;
@@ -95,7 +122,8 @@ export function buildWmrLocalSyncRule(rule: SynchronizationRule, params: WmrLoca
         .updateDataSyncEnableAggregation(enableAggregation)
         .updateDataSyncAggregationType(enableAggregation ? definition.aggregationType : undefined)
         .updateDataSyncOrgUnitPaths([...orgUnitPaths])
-        .updateBuilderDataParams({ runAnalyticsBefore: false, runAnalyticsAfter: false });
+        .updateBuilderDataParams({ runAnalyticsBefore: false, runAnalyticsAfter: false })
+        .updateTargetInstances([WmrSettings.LOCAL_INSTANCE_ID]);
 
     if (definition.sourcePeriodType !== "Monthly") return ruleWithIds;
 
@@ -105,8 +133,9 @@ export function buildWmrLocalSyncRule(rule: SynchronizationRule, params: WmrLoca
 
 export function useSyncLocalWmr() {
     const { compositionRoot } = useAppContext();
-    const { settings, syncRule, regionalOutputOrgUnits, regionalMonthRange, setRegionalPrepared } = useWmrContext();
-    const { dataElementsToMigrate } = useMappingDataElements("LOCAL");
+    const { settings, syncRule, targetInstance, regionalOutputOrgUnits, regionalMonthRange, setRegionalPrepared } =
+        useWmrContext();
+    const { dataMapping } = useMappingDataElements();
     const loading = useLoading();
     const [wmrLocalSyncResult, setWmrLocalSyncResult] = React.useState<WmrLocalSyncResult | null>(null);
     const mountedRef = React.useRef(false);
@@ -124,8 +153,27 @@ export function useSyncLocalWmr() {
     const localDataSetId = syncRule?.localDataSetId;
 
     const syncIds = React.useMemo(
-        () => (settings ? getWmrSyncIds(settings, localDataSetId, dataElementsToMigrate) : undefined),
-        [settings, localDataSetId, dataElementsToMigrate]
+        () =>
+            settings
+                ? getWmrSyncIds(
+                      settings,
+                      localDataSetId,
+                      (dataMapping?.entries ?? []).map(({ sourceId }) => sourceId)
+                  )
+                : undefined,
+        [settings, localDataSetId, dataMapping]
+    );
+
+    const flow = syncRule?.flow;
+    const skippedMappingsWarning = React.useMemo(
+        () =>
+            settings && dataMapping && flow
+                ? describeWmrSkippedMappings(
+                      filterBySources(dataMapping.skipped, settings.getSourceMetadataIds(localDataSetId)),
+                      flow
+                  )
+                : undefined,
+        [settings, dataMapping, flow, localDataSetId]
     );
 
     const destinationOrgUnits = React.useMemo(
@@ -140,6 +188,7 @@ export function useSyncLocalWmr() {
         definition && syncIds && isWmrAggregationEnabled(definition, syncIds.mappedIndicatorIds)
     );
     const preparationInputKey = JSON.stringify({
+        targetInstanceId: targetInstance?.id,
         flowKind,
         localDataSetId,
         metadataIds: syncIds?.metadataIds,
@@ -165,7 +214,7 @@ export function useSyncLocalWmr() {
             throw new Error("WMR settings, sync rule or flow not found");
         }
 
-        if (!syncIds.metadataIds.length) {
+        if (!dataMapping || !syncIds.metadataIds.length) {
             setWmrLocalSyncResult({
                 type: "error",
                 message: i18n.t("No mapped data elements found for the selected data set."),
@@ -194,6 +243,7 @@ export function useSyncLocalWmr() {
                 for await (const { message, syncReport, done } of sync.execute({
                     periods,
                     targetDataSetId: destination.id,
+                    mapping: { type: "localWrite", dictionary: dataMapping.dictionary },
                 })) {
                     if (message) loading.show(true, message);
                     if (syncReport && !dryRun) await compositionRoot.reports.save(syncReport);
@@ -237,6 +287,7 @@ export function useSyncLocalWmr() {
         compositionRoot.reports,
         compositionRoot.sync,
         compositionRoot.wmr,
+        dataMapping,
         definition,
         destinationOrgUnits,
         flowKind,
@@ -255,6 +306,7 @@ export function useSyncLocalWmr() {
         syncLocalWmr,
         wmrLocalSyncIsLoading: loading.isLoading,
         wmrLocalSyncResult,
+        skippedMappingsWarning,
         readsAnalytics,
         destinationOrgUnits,
     };

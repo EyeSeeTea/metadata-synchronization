@@ -24,8 +24,14 @@ type SyncAndCheckWmrProps = {};
 export function SyncAndCheckWmr(_props: SyncAndCheckWmrProps) {
     const { compositionRoot } = useAppContext();
     const { syncRule, settings, regionalMonthRange, setRegionalMonthRange } = useWmrContext();
-    const { syncLocalWmr, wmrLocalSyncIsLoading, wmrLocalSyncResult, readsAnalytics, destinationOrgUnits } =
-        useSyncLocalWmr();
+    const {
+        syncLocalWmr,
+        wmrLocalSyncIsLoading,
+        wmrLocalSyncResult,
+        skippedMappingsWarning,
+        readsAnalytics,
+        destinationOrgUnits,
+    } = useSyncLocalWmr();
     const flowKind = syncRule?.flow?.kind ?? "global";
     const syncAccess = useWmrSyncAccess(flowKind, destinationOrgUnits);
     const loading = useLoading();
@@ -102,6 +108,9 @@ export function SyncAndCheckWmr(_props: SyncAndCheckWmrProps) {
                 )}
                 {wmrLocalSyncResult && (
                     <NoticeBox type={wmrLocalSyncResult.type} message={describeWmrLocalSync(wmrLocalSyncResult)} />
+                )}
+                {wmrLocalSyncResult && skippedMappingsWarning && (
+                    <NoticeBox type="warning" message={skippedMappingsWarning} />
                 )}
                 {showsDataEntry && wmrLocalSyncResult && wmrLocalSyncResult.type !== "error" && (
                     <DataEntry dataSetId={flow.destination.id} orgUnitId={settings.countryOrgUnit.id} period={year} />

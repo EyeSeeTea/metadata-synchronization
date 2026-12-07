@@ -4,7 +4,12 @@ import { wmrFlowDefinitions } from "../../../../../domain/entities/wmr/entities/
 import { WmrMonthRange } from "../../../../../domain/entities/wmr/entities/WmrSyncFlow";
 import { SynchronizationReport } from "../../../../../domain/reports/entities/SynchronizationReport";
 import { SynchronizationRule } from "../../../../../domain/rules/entities/SynchronizationRule";
-import { buildWmrLocalSyncRule, summarizeWmrLocalSync, syncWithDryRun } from "../useSyncLocalWmr";
+import {
+    buildWmrLocalSyncRule,
+    describeWmrSkippedMappings,
+    summarizeWmrLocalSync,
+    syncWithDryRun,
+} from "../useSyncLocalWmr";
 
 vi.hoisted(() => {
     Object.defineProperty(globalThis, "localStorage", {
@@ -110,13 +115,16 @@ describe("buildWmrLocalSyncRule", () => {
     const orgUnitPath = "/ImspTQPwCqd/O6uvpzGd5pu/YuQRtpLP10I";
     const yearRule = SynchronizationRule.createOnDemand("aggregated").updateDataSyncPeriod("LAST_YEAR");
 
-    const buildPeriodParams = (flowKind: keyof typeof wmrFlowDefinitions) => {
-        const { period, startDate, endDate } = buildWmrLocalSyncRule(yearRule, {
+    const buildRule = (flowKind: keyof typeof wmrFlowDefinitions, rule = yearRule) =>
+        buildWmrLocalSyncRule(rule, {
             definition: wmrFlowDefinitions[flowKind],
             syncIds: { metadataIds: ["bjyXcVn0Slk"], mappedIndicatorIds: [] },
             orgUnitPaths: [orgUnitPath],
             monthRange: marchToJune,
-        }).dataParams;
+        });
+
+    const buildPeriodParams = (flowKind: keyof typeof wmrFlowDefinitions) => {
+        const { period, startDate, endDate } = buildRule(flowKind).dataParams;
         const formatDay = (date: Date | undefined) => date && moment(date).format("YYYY-MM-DD");
         return { period, startDate: formatDay(startDate), endDate: formatDay(endDate) };
     };
@@ -135,5 +143,45 @@ describe("buildWmrLocalSyncRule", () => {
             startDate: undefined,
             endDate: undefined,
         });
+    });
+
+    it("writes to this instance even after a submission targeted the remote instance", () => {
+        expect(buildRule("global", yearRule.updateTargetInstances(["whoInstance"])).targetInstances).toEqual(["LOCAL"]);
+    });
+});
+
+describe("describeWmrSkippedMappings", () => {
+    const flow = {
+        source: {
+            id: "redopDataSet",
+            name: "ReDoP malaria",
+            periodType: "Yearly" as const,
+            dataElements: [{ id: "redopCases1", name: "Confirmed cases" }],
+            indicators: [{ id: "redopRate01", name: "Positivity rate" }],
+            orgUnits: [],
+        },
+        destination: {
+            id: "countrySync",
+            code: "WMR_COUNTRY_SYNC",
+            name: "MAL - WMR Form - Country Sync",
+            periodType: "Yearly" as const,
+            dataElementsIds: [],
+        },
+    };
+
+    it("lists the skipped rows with their source and mapped names", () => {
+        const skipped = [
+            { sourceId: "redopCases1", mappedId: "whoOther001", mappedName: "Other WHO data element" },
+            { sourceId: "redopRate01", mappedId: "whoOther002", mappedName: undefined },
+        ];
+
+        expect(describeWmrSkippedMappings(skipped, flow)).toBe(
+            "2 mapped rows are not in MAL - WMR Form - Country Sync and were not synchronized: " +
+                "Confirmed cases → Other WHO data element, Positivity rate → whoOther002"
+        );
+    });
+
+    it("returns no warning when every row was synchronized", () => {
+        expect(describeWmrSkippedMappings([], flow)).toBeUndefined();
     });
 });

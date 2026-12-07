@@ -1,10 +1,11 @@
 import { Instance } from "../domain/instance/entities/Instance";
 import { CompositionRoot } from "../presentation/CompositionRoot";
 import { D2Api } from "../types/d2-api";
+import { extractConnection } from "./cliParams";
 
 async function main() {
     const [fullUrl] = process.argv.slice(2);
-    const { baseUrl, username, password } = extractParams(fullUrl);
+    const { baseUrl, username, password } = extractConnection(fullUrl);
     if (!username || !password || !baseUrl) throw new Error("Usage: index.ts DHIS2_URL");
 
     const api = new D2Api({
@@ -24,17 +25,6 @@ async function main() {
 
     const compositionRoot = new CompositionRoot(instance);
     await compositionRoot.migrations.run(console.debug);
-}
-
-/**
- * Extracts the base URL, username, and password from a full URL string.
- * The URL should be in the format: http://username:password@host:port/path
- */
-function extractParams(urlString: string): { baseUrl: string; username: string; password: string } {
-    const url = new URL(urlString);
-    const baseUrl = `${url.protocol}//${url.host}${url.pathname}`;
-    const [username, password] = url.username && url.password ? [url.username, url.password] : ["", ""];
-    return { baseUrl, username, password };
 }
 
 main();

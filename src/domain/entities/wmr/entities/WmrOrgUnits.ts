@@ -2,6 +2,7 @@ import _ from "lodash";
 import { Id } from "../../../common/entities/Schemas";
 import { MetadataMappingDictionary } from "../../../mapping/entities/MetadataMapping";
 import { Maybe } from "../../../../types/utils";
+import { isMapped } from "./WmrDataMapping";
 
 export type WmrOrgUnit = Readonly<{ id: Id; path: string }>;
 
@@ -52,6 +53,5 @@ export function isOrgUnitMapped(
     mapping: Maybe<MetadataMappingDictionary["organisationUnits"]>,
     orgUnitId: Id
 ): boolean {
-    const mappedId = mapping?.[orgUnitId]?.mappedId;
-    return Boolean(mappedId) && mappedId !== "DISABLED";
+    return isMapped(mapping?.[orgUnitId]);
 }

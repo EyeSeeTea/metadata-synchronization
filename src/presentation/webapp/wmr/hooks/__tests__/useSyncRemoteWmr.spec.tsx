@@ -31,7 +31,19 @@ vi.mock("../../../../react/core/contexts/AppContext", () => ({
     }),
 }));
 vi.mock("../../context/WmrContext", () => ({ useWmrContext: mocks.useWmrContext }));
-vi.mock("../useMappingDataElements", () => ({ useMappingDataElements: () => ({ dataElementsToMigrate: ["de-1"] }) }));
+vi.mock("../useMappingDataElements", () => ({
+    useMappingDataElements: () => ({
+        dataMapping: {
+            dictionary: {},
+            entries: [
+                { sourceId: "de-1", mappedId: "country-de-1" },
+                { sourceId: "de-2", mappedId: "country-de-1" },
+                { sourceId: "other-data-set-de", mappedId: "country-de-2" },
+            ],
+            skipped: [],
+        },
+    }),
+}));
 vi.mock("../../../../../domain/entities/wmr/entities/WmrSyncFlow", () => ({
     getWmrReportedYear: () => "2026",
     getWmrRangeMonths: () => ["202601", "202602", "202603"],
@@ -41,6 +53,7 @@ const container = document.createElement("div");
 let renderedSync: (() => Promise<void>) | undefined;
 let renderedResult: unknown;
 const instance = { id: "instance-1", url: "https://target.example", name: "Target" };
+const submitMapping = { type: "submit" };
 const ruleUpdated = {
     updateBuilder: vi.fn().mockReturnThis(),
     updateDataSyncEnableAggregation: vi.fn().mockReturnThis(),
@@ -67,7 +80,7 @@ function renderForFlow(kind: "global" | "regional", prepared = kind === "global"
     mocks.useWmrContext.mockReturnValue({
         settings: {
             countryOrgUnit: { id: "country", path: "/country" },
-            getSourceMetadataIds: () => ["de-1"],
+            getSourceMetadataIds: () => ["de-1", "de-2"],
         },
         syncRule,
         regionalOutputOrgUnits: [{ id: "parent", path: "/country/parent" }],
@@ -133,11 +146,20 @@ describe("useSyncRemoteWmr submission readiness", () => {
         expect(mocks.syncDataset).toHaveBeenCalledWith({ labels: ["wmr-global-step4-sync"] });
         expect(mocks.prepare.mock.calls[0]?.[1]).toEqual({ labels: ["wmr-global-step4-sync"] });
         expect(execute).toHaveBeenCalledWith({
+            mapping: submitMapping,
             orgUnitIdOverride: "target-ou",
             periods: ["2026"],
         });
         expect(renderedResult).toEqual({ type: "error", message: "Synchronization did not return a report." });
         expect(mocks.hide).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends the Country Sync data elements mapped from the selected source data set", async () => {
+        renderForFlow("global");
+
+        await act(async () => renderedSync?.());
+
+        expect(ruleUpdated.updateBuilder).toHaveBeenCalledWith({ metadataIds: ["country-de-1"] });
     });
 
     it.each(["", "DISABLED"])("blocks regional sending for a missing or disabled OU mapping (%s)", async mappedId => {
@@ -171,6 +193,7 @@ describe("useSyncRemoteWmr submission readiness", () => {
         expect(ruleUpdated.updateDataSyncOrgUnitPaths).toHaveBeenCalledWith(["/country/parent"]);
         expect(mocks.syncDataset).toHaveBeenCalledWith({ labels: ["wmr-regional-step4-sync"] });
         expect(execute).toHaveBeenCalledWith({
+            mapping: submitMapping,
             orgUnitIdOverride: undefined,
             periods: ["202601", "202602", "202603"],
             targetDataSetId: "target-data-set",

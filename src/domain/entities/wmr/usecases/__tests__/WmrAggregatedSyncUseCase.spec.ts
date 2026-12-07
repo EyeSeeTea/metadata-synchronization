@@ -6,7 +6,7 @@ import { DynamicRepositoryFactory } from "../../../../common/factories/DynamicRe
 import { Instance } from "../../../../instance/entities/Instance";
 import { MetadataMappingDictionary } from "../../../../mapping/entities/MetadataMapping";
 import { DataElement, Indicator, MetadataPackage } from "../../../../metadata/entities/MetadataEntities";
-import { WmrAggregatedSyncOptions, WmrAggregatedSyncUseCase } from "../WmrAggregatedSyncUseCase";
+import { WmrAggregatedSyncOptions, WmrAggregatedSyncUseCase, WmrSyncMapping } from "../WmrAggregatedSyncUseCase";
 
 const localInstance = Instance.build({
     id: "LOCAL",
@@ -24,6 +24,9 @@ const defaultCategoryOptionCombo = "HllvX50cXC0";
 const publicCategoryOptionCombo = "XS0jDrjreLW";
 const privateCategoryOptionCombo = "Y0HU7KNK0qH";
 const targetBadjia = "TargetBadj1";
+const targetMonthlyDataSet = "targetMonthlyDataSet";
+const submitMapping: WmrSyncMapping = { type: "submit" };
+const emptyLocalWriteMapping: WmrSyncMapping = { type: "localWrite", dictionary: {} };
 
 const targetInstance = Instance.build({
     id: "TARGET",
@@ -43,7 +46,7 @@ describe("WmrAggregatedSyncUseCase", () => {
             const { useCase, aggregatedRepository } = givenUseCase({
                 dataParams: { orgUnitPaths: [`/${country}`], period: "LAST_YEAR" },
                 metadata: { dataElements: [sourceDataElement] },
-                options: { periods: ["2025"] },
+                options: { periods: ["2025"], mapping: emptyLocalWriteMapping },
             });
             aggregatedRepository.getAggregated.mockResolvedValueOnce({ dataValues: [] });
             aggregatedRepository.getAggregated.mockResolvedValueOnce({ dataValues: [rawValue] });
@@ -71,7 +74,7 @@ describe("WmrAggregatedSyncUseCase", () => {
             const { useCase, aggregatedRepository } = givenUseCase({
                 dataParams,
                 metadata: { dataElements: [sourceDataElement], indicators: [indicator] },
-                options: { periods: ["2025"] },
+                options: { periods: ["2025"], mapping: emptyLocalWriteMapping },
             });
             aggregatedRepository.getAnalytics.mockResolvedValueOnce({ dataValues: dataElementValues });
             aggregatedRepository.getAnalytics.mockResolvedValueOnce({ dataValues: [indicatorValue] });
@@ -99,7 +102,7 @@ describe("WmrAggregatedSyncUseCase", () => {
             const { useCase, aggregatedRepository } = givenUseCase({
                 dataParams: givenAggregationParams([`/${country}/${badjia}`, `/${country}/${baoma}`], "MONTHLY"),
                 metadata: { dataElements: [sourceDataElement] },
-                options: { periods: ["202502", "202505", "202512"] },
+                options: { periods: ["202502", "202505", "202512"], mapping: emptyLocalWriteMapping },
             });
             aggregatedRepository.getAnalytics.mockResolvedValueOnce({
                 dataValues: [
@@ -124,7 +127,7 @@ describe("WmrAggregatedSyncUseCase", () => {
             const { useCase, aggregatedRepository } = givenUseCase({
                 dataParams: givenAggregationParams([`/${country}/${badjia}`], "MONTHLY"),
                 metadata: { indicators: [indicator] },
-                options: { periods: ["202505", "202512"] },
+                options: { periods: ["202505", "202512"], mapping: emptyLocalWriteMapping },
             });
             aggregatedRepository.getAnalytics.mockResolvedValueOnce({ dataValues: [] });
             aggregatedRepository.getAnalytics.mockResolvedValueOnce({
@@ -143,6 +146,47 @@ describe("WmrAggregatedSyncUseCase", () => {
         });
     });
 
+    describe("Local write", () => {
+        it("maps with the injected dictionary and never reads a stored mapping", async () => {
+            const sourceValue = givenValue(
+                { orgUnit: country, period: "2025", value: "41" },
+                publicCategoryOptionCombo
+            );
+            const dictionary = {
+                aggregatedDataElements: {
+                    [sourceDataElement.id]: {
+                        mappedId: countrySyncDataElement.id,
+                        mapping: {
+                            categoryOptionCombos: {
+                                [publicCategoryOptionCombo]: { mappedId: privateCategoryOptionCombo },
+                            },
+                        },
+                    },
+                },
+            };
+            const { useCase, aggregatedRepository, getByOwner } = givenUseCase({
+                dataParams: givenDryRunParams([`/${country}`]),
+                metadata: { dataElements: [sourceDataElement] },
+                options: { periods: ["2025"], mapping: { type: "localWrite", dictionary } },
+                targetMapping: { aggregatedDataElements: { [sourceDataElement.id]: { mappedId: "storedTarget" } } },
+            });
+            givenRawValues(aggregatedRepository, [sourceValue]);
+
+            await useCase.postPayload(localInstance);
+
+            expect(savedDataValues(aggregatedRepository)).toEqual([
+                {
+                    orgUnit: country,
+                    dataElement: countrySyncDataElement.id,
+                    categoryOptionCombo: privateCategoryOptionCombo,
+                    period: "2025",
+                    value: "41",
+                },
+            ]);
+            expect(getByOwner).not.toHaveBeenCalled();
+        });
+    });
+
     describe("Submit", () => {
         it("reads the raw values of the Country Sync in the given periods", async () => {
             const countrySyncValue = {
@@ -152,7 +196,7 @@ describe("WmrAggregatedSyncUseCase", () => {
             const { useCase, aggregatedRepository } = givenUseCase({
                 dataParams: { orgUnitPaths: [`/${country}`], period: "LAST_YEAR" },
                 metadata: { dataElements: [countrySyncDataElement] },
-                options: { periods: ["2025"] },
+                options: { periods: ["2025"], mapping: submitMapping },
             });
             aggregatedRepository.getAggregated.mockResolvedValueOnce({ dataValues: [] });
             aggregatedRepository.getAggregated.mockResolvedValueOnce({ dataValues: [countrySyncValue] });
@@ -164,6 +208,46 @@ describe("WmrAggregatedSyncUseCase", () => {
                 [],
                 ["2025"]
             );
+        });
+
+        it("keeps the Country Sync data element even if the target mapping has an entry keyed by it", async () => {
+            const countrySyncValue = givenCountrySyncValue(country, "2025");
+            const { useCase, aggregatedRepository } = givenUseCase({
+                dataParams: givenDryRunParams([`/${country}`]),
+                metadata: { dataElements: [countrySyncDataElement] },
+                options: { periods: ["2025"], mapping: submitMapping },
+                targetMapping: {
+                    aggregatedDataElements: { [countrySyncDataElement.id]: { mappedId: "otherTargetDE" } },
+                    categoryOptionCombos: { [publicCategoryOptionCombo]: { mappedId: privateCategoryOptionCombo } },
+                },
+            });
+            givenRawValues(aggregatedRepository, [countrySyncValue]);
+
+            await useCase.postPayload(targetInstance);
+
+            expect(savedDataValues(aggregatedRepository)).toEqual([
+                {
+                    orgUnit: country,
+                    dataElement: countrySyncDataElement.id,
+                    categoryOptionCombo: publicCategoryOptionCombo,
+                    period: "2025",
+                    value: "23",
+                },
+            ]);
+        });
+
+        it("sends the global values to the org unit override", async () => {
+            const { useCase, aggregatedRepository } = givenUseCase({
+                dataParams: givenDryRunParams([`/${country}`]),
+                metadata: { dataElements: [countrySyncDataElement] },
+                options: { periods: ["2025"], mapping: submitMapping, orgUnitIdOverride: targetBadjia },
+                targetMapping: { organisationUnits: { [country]: { mappedId: "mappedCountry" } } },
+            });
+            givenRawValues(aggregatedRepository, [givenCountrySyncValue(country, "2025")]);
+
+            await useCase.postPayload(targetInstance);
+
+            expect(savedDataValues(aggregatedRepository).map(({ orgUnit }) => orgUnit)).toEqual([targetBadjia]);
         });
 
         it("sends a staged month to its mapped org unit and the selected target data set", async () => {
@@ -179,7 +263,7 @@ describe("WmrAggregatedSyncUseCase", () => {
             const { useCase, aggregatedRepository } = givenUseCase({
                 dataParams,
                 metadata: { dataElements: [countrySyncDataElement] },
-                options: { periods: ["202505"], targetDataSetId: "targetMonthlyDataSet" },
+                options: { periods: ["202505"], targetDataSetId: targetMonthlyDataSet, mapping: submitMapping },
                 targetMapping: { organisationUnits: { [badjia]: { mappedId: targetBadjia } } },
             });
             aggregatedRepository.getAggregated.mockResolvedValueOnce({ dataValues: [] });
@@ -198,7 +282,7 @@ describe("WmrAggregatedSyncUseCase", () => {
                             value: "23",
                         },
                     ],
-                    dataSet: "targetMonthlyDataSet",
+                    dataSet: targetMonthlyDataSet,
                 },
                 dataParams
             );
@@ -207,6 +291,27 @@ describe("WmrAggregatedSyncUseCase", () => {
 });
 
 type ValueAttrs = Pick<DataValue, "orgUnit" | "period" | "value">;
+type TestAggregatedRepository = ReturnType<typeof givenUseCase>["aggregatedRepository"];
+
+function givenCountrySyncValue(orgUnit: string, period: string): DataValue {
+    return {
+        ...givenValue({ orgUnit, period, value: "23" }, publicCategoryOptionCombo),
+        dataElement: countrySyncDataElement.id,
+    };
+}
+
+function givenDryRunParams(orgUnitPaths: string[]): DataSynchronizationParams {
+    return { orgUnitPaths, period: "LAST_YEAR", dryRun: true };
+}
+
+function givenRawValues(aggregatedRepository: TestAggregatedRepository, dataValues: DataValue[]) {
+    aggregatedRepository.getAggregated.mockResolvedValueOnce({ dataValues: [] });
+    aggregatedRepository.getAggregated.mockResolvedValueOnce({ dataValues });
+}
+
+function savedDataValues(aggregatedRepository: TestAggregatedRepository): DataValue[] {
+    return aggregatedRepository.save.mock.calls[0]?.[0]?.dataValues ?? [];
+}
 
 function givenValue(attrs: ValueAttrs, categoryOptionCombo = defaultCategoryOptionCombo): DataValue {
     return {
@@ -250,6 +355,7 @@ function givenUseCase(attrs: {
         ...baseAggregatedRepository,
         save: vi.fn().mockResolvedValue({ status: "SUCCESS" }),
     };
+    const getByOwner = vi.fn(async () => ({ mappingDictionary: attrs.targetMapping ?? {} }));
     const repositoryFactory = {
         ...baseRepositoryFactory,
         aggregatedRepository: () => aggregatedRepository,
@@ -258,9 +364,7 @@ function givenUseCase(attrs: {
             getCategoryOptionCombos: async () => [],
             getDefaultIds: async () => [defaultCategoryOptionCombo],
         }),
-        mappingRepository: () => ({
-            getByOwner: async () => ({ mappingDictionary: attrs.targetMapping ?? {} }),
-        }),
+        mappingRepository: () => ({ getByOwner }),
     } as unknown as DynamicRepositoryFactory;
     const metadataIds = [
         ...(attrs.metadata.dataElements ?? []).map(({ id }) => id),
@@ -279,6 +383,8 @@ function givenUseCase(attrs: {
     );
     useCase.periods = attrs.options.periods;
     useCase.targetDataSetId = attrs.options.targetDataSetId;
+    useCase.orgUnitIdOverride = attrs.options.orgUnitIdOverride;
+    useCase.syncMapping = attrs.options.mapping;
 
-    return { useCase, aggregatedRepository };
+    return { useCase, aggregatedRepository, getByOwner };
 }
