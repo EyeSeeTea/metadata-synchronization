@@ -11,7 +11,7 @@ const logsLabel = "Logs";
 const container = document.createElement("div");
 
 describe("WmrLogsButton", () => {
-    let pathname: string;
+    let location: { pathname: string; search: string };
 
     beforeEach(() => {
         document.body.appendChild(container);
@@ -20,8 +20,8 @@ describe("WmrLogsButton", () => {
                 <MemoryRouter initialEntries={["/wmr"]}>
                     <WmrLogsButton />
                     <Route
-                        render={({ location }) => {
-                            pathname = location.pathname;
+                        render={({ location: { pathname, search } }) => {
+                            location = { pathname, search };
                             return null;
                         }}
                     />
@@ -42,12 +42,15 @@ describe("WmrLogsButton", () => {
         expect(getButton().getAttribute("aria-label")).toBe(logsLabel);
     });
 
-    it("opens the aggregated history", () => {
+    it("opens the aggregated history in WMR mode, filtered by the step 4 labels", () => {
         act(() => {
             getButton().click();
         });
 
-        expect(pathname).toBe("/history/aggregated");
+        expect(location).toEqual({
+            pathname: "/history/aggregated",
+            search: "?mode=WMR&labels=wmr-global-step4-sync,wmr-regional-step4-sync",
+        });
     });
 });
 

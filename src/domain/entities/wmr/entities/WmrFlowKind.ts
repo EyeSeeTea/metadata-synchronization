@@ -17,6 +17,13 @@ export type WmrFlowDefinition = Readonly<{
     aggregationType: DataSyncAggregation;
 }>;
 
+export const wmrSubmissionLabels: Readonly<Record<WmrFlowKind, string>> = {
+    global: "wmr-global-step4-sync",
+    regional: "wmr-regional-step4-sync",
+};
+
+export const wmrHistoryLabels: ReadonlyArray<string> = Object.values(wmrSubmissionLabels);
+
 export const wmrFlowDefinitions: Readonly<Record<WmrFlowKind, WmrFlowDefinition>> = {
     global: {
         sourcePeriodType: "Yearly",

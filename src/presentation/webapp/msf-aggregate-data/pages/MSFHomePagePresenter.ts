@@ -378,12 +378,17 @@ async function runAnalytics(instance: Instance, addEventToProgress: LoggerFuncti
     addEventToProgress(i18n.t("Analytics execution finished on {{name}}", instance), "admin");
 }
 
-async function getLastAnalyticsExecution(compositionRoot: CompositionRoot): Promise<string> {
-    const systemInfo = await compositionRoot.systemInfo.get();
+// Only logged as information, so an unreadable analytics date must not abort the sync.
+export async function getLastAnalyticsExecution(compositionRoot: CompositionRoot): Promise<string> {
+    try {
+        const systemInfo = await compositionRoot.systemInfo.get();
 
-    return systemInfo.lastAnalyticsTableSuccess
-        ? formatDateLong(systemInfo.lastAnalyticsTableSuccess)
-        : i18n.t("never");
+        return systemInfo.lastAnalyticsTableSuccess
+            ? formatDateLong(systemInfo.lastAnalyticsTableSuccess)
+            : i18n.t("never");
+    } catch {
+        return i18n.t("Unknown");
+    }
 }
 
 const getOriginName = (source: NamedRef | Store) => {

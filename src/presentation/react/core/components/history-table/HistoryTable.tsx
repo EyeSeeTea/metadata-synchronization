@@ -1,4 +1,4 @@
-import { Typography } from "@material-ui/core";
+import { Box, Chip, Typography } from "@material-ui/core";
 import DeleteIcon from "@material-ui/icons/Delete";
 import DescriptionIcon from "@material-ui/icons/Description";
 import {
@@ -27,6 +27,7 @@ import { isAppConfigurator } from "../../../../../utils/permissions";
 import Dropdown from "../../../../react/core/components/dropdown/Dropdown";
 import SyncSummary, { formatStatusTag } from "../../../../react/core/components/sync-summary/SyncSummary";
 import { useAppContext } from "../../../../react/core/contexts/AppContext";
+import { HistoryMode } from "./historyUrlParams";
 
 const dropdownItems = [
     {
@@ -55,10 +56,13 @@ const initialState = {
 export interface HistoryTableProps {
     types: SynchronizationType[];
     id?: string;
+    labels?: ReadonlyArray<string>;
+    mode?: HistoryMode;
 }
 
 export const HistoryTable: React.FC<HistoryTableProps> = React.memo(props => {
-    const { types, id } = props;
+    const { types, id, labels = [], mode } = props;
+    const labelsFilter = labels.length > 0 ? labels : undefined;
 
     const { api, compositionRoot } = useAppContext();
     const snackbar = useSnackbar();
@@ -89,11 +93,11 @@ export const HistoryTable: React.FC<HistoryTableProps> = React.memo(props => {
                     pageSize: pagination.pageSize,
                     page: pagination.page,
                     sorting,
-                    filters: { types, statusFilter, syncRuleFilter },
+                    filters: { types, statusFilter, syncRuleFilter, labels: labelsFilter },
                 })
                 .then(updateResponse);
         },
-        [statusFilter, syncRuleFilter, types, compositionRoot]
+        [statusFilter, syncRuleFilter, labelsFilter, types, compositionRoot]
     );
 
     useEffect(() => {
@@ -111,17 +115,27 @@ export const HistoryTable: React.FC<HistoryTableProps> = React.memo(props => {
         updateTable();
     }, [updateTable, toDelete]);
 
-    const columns: TableColumn<SynchronizationReport>[] = [
-        {
-            name: "syncRule",
-            text: i18n.t("Sync Rule"),
-            sortable: true,
-            getValue: ({ syncRule: id, deletedSyncRuleLabel, packageImport }) => {
-                return packageImport
-                    ? i18n.t("(package import)")
-                    : deletedSyncRuleLabel ?? _.find(syncRules, { id })?.name ?? i18n.t("(manual synchronization)");
-            },
+    const syncRuleColumn: TableColumn<SynchronizationReport> = {
+        name: "syncRule",
+        text: i18n.t("Sync Rule"),
+        sortable: true,
+        getValue: ({ syncRule: id, deletedSyncRuleLabel, packageImport }) => {
+            return packageImport
+                ? i18n.t("(package import)")
+                : deletedSyncRuleLabel ?? _.find(syncRules, { id })?.name ?? i18n.t("(manual synchronization)");
         },
+    };
+
+    const labelsColumn: TableColumn<SynchronizationReport> = {
+        name: "labels",
+        text: i18n.t("Labels"),
+        getValue: ({ labels = [] }) => <LabelChips labels={labels} />,
+    };
+
+    // WMR reports have no sync rule, so the WMR mode shows their labels in its place. The column is left out of the
+    // array instead of hidden, so the table's column selector cannot bring it back.
+    const columns: TableColumn<SynchronizationReport>[] = [
+        mode === "WMR" ? labelsColumn : syncRuleColumn,
         {
             name: "type",
             text: i18n.t("Type"),
@@ -238,18 +252,27 @@ export const HistoryTable: React.FC<HistoryTableProps> = React.memo(props => {
                 value={statusFilter}
                 label={i18n.t("Synchronization status")}
             />
-            <Dropdown
-                key={"sync-rule-filter"}
-                items={syncRules}
-                onValueChange={updateSyncRuleFilter}
-                value={syncRuleFilter}
-                label={i18n.t("Sync Rule")}
-            />
+            {mode !== "WMR" && (
+                <Dropdown
+                    key={"sync-rule-filter"}
+                    items={syncRules}
+                    onValueChange={updateSyncRuleFilter}
+                    value={syncRuleFilter}
+                    label={i18n.t("Sync Rule")}
+                />
+            )}
         </React.Fragment>
     );
 
     return (
         <React.Fragment>
+            {labels.length > 0 && (
+                <Box display="flex" alignItems="center" flexWrap="wrap" px={2} pt={2} style={{ gap: 8 }}>
+                    <Typography color="textSecondary">{i18n.t("Labels")}:</Typography>
+                    <LabelChips labels={labels} />
+                </Box>
+            )}
+
             <ObjectsTable<SynchronizationReport>
                 rows={response.rows}
                 columns={columns}
@@ -279,3 +302,11 @@ export const HistoryTable: React.FC<HistoryTableProps> = React.memo(props => {
         </React.Fragment>
     );
 });
+
+const LabelChips: React.FC<{ labels: ReadonlyArray<string> }> = ({ labels }) => (
+    <Box display="flex" flexWrap="wrap" style={{ gap: 6 }}>
+        {labels.map(label => (
+            <Chip key={label} label={label} size="small" />
+        ))}
+    </Box>
+);

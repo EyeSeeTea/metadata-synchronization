@@ -1,3 +1,4 @@
+import _ from "lodash";
 import { useLoading } from "@eyeseetea/d2-ui-components";
 import React from "react";
 import { Id } from "../../../../domain/common/entities/Schemas";
@@ -5,6 +6,7 @@ import { Instance } from "../../../../domain/instance/entities/Instance";
 import { SynchronizationStats, SynchronizationStatus } from "../../../../domain/reports/entities/SynchronizationResult";
 import { SynchronizationReport } from "../../../../domain/reports/entities/SynchronizationReport";
 import { isOrgUnitMapped } from "../../../../domain/entities/wmr/entities/WmrOrgUnits";
+import { filterBySources } from "../../../../domain/entities/wmr/entities/WmrDataMapping";
 import { Maybe } from "../../../../types/utils";
 import i18n from "../../../../utils/i18n";
 import { useAppContext } from "../../../react/core/contexts/AppContext";
@@ -15,6 +17,7 @@ import {
     getWmrSubmitTarget,
     WmrSubmitTarget,
     wmrFlowDefinitions,
+    wmrSubmissionLabels,
 } from "../../../../domain/entities/wmr/entities/WmrFlowKind";
 
 export type WmrRemoteSyncResult = Readonly<
@@ -67,11 +70,19 @@ export function useSyncRemoteWmr(options: UseSyncRemoteWmrOptions) {
     } = useWmrContext();
     const loading = useLoading();
     const [wmrRemoteSyncResult, setWmrRemoteSyncResult] = React.useState<WmrRemoteSyncResult | null>(null);
-    const selectedSourceDataElementIds = React.useMemo(
-        () => (settings && syncRule ? settings.getSourceMetadataIds(syncRule.localDataSetId) : undefined),
-        [settings, syncRule]
+    const { dataMapping } = useMappingDataElements();
+    const localDataSetId = syncRule?.localDataSetId;
+    const dataElementsToMigrate = React.useMemo(
+        () =>
+            settings && dataMapping
+                ? _.uniq(
+                      filterBySources(dataMapping.entries, settings.getSourceMetadataIds(localDataSetId)).map(
+                          ({ mappedId }) => mappedId
+                      )
+                  )
+                : [],
+        [settings, dataMapping, localDataSetId]
     );
-    const { dataElementsToMigrate } = useMappingDataElements("REMOTE", selectedSourceDataElementIds);
 
     const flowKind = syncRule?.flow?.kind;
     const submitTarget = React.useMemo<Maybe<WmrSubmitTarget>>(
@@ -130,18 +141,20 @@ export function useSyncRemoteWmr(options: UseSyncRemoteWmrOptions) {
             .updateDataSyncAggregationType(undefined)
             .updateDataSyncOrgUnitPaths([...orgUnitPaths])
             .updateBuilderDataParams({ runAnalyticsBefore: false, runAnalyticsAfter: false });
-        const periods =
-            flowKind === "regional"
-                ? getWmrRangeMonths(regionalMonthRange)
-                : [getWmrReportedYear(syncRuleUpdated.dataParams)];
         loading.show();
 
         try {
-            const result = await compositionRoot.sync.prepare(syncRuleUpdated.type, syncRuleUpdated.toBuilder());
-            const sync = compositionRoot.wmr.syncDataset(syncRuleUpdated.toBuilder());
+            const periods =
+                flowKind === "regional"
+                    ? getWmrRangeMonths(regionalMonthRange)
+                    : [getWmrReportedYear(syncRuleUpdated.dataParams)];
+            const builder = { ...syncRuleUpdated.toBuilder(), labels: [wmrSubmissionLabels[syncRule.flow.kind]] };
+            const result = await compositionRoot.sync.prepare(syncRuleUpdated.type, builder);
+            const sync = compositionRoot.wmr.syncDataset(builder);
 
             const synchronize = async () => {
                 for await (const { message, syncReport, done } of sync.execute({
+                    mapping: { type: "submit" },
                     orgUnitIdOverride,
                     periods,
                     ...(destinationDataSetId ? { targetDataSetId: destinationDataSetId } : {}),

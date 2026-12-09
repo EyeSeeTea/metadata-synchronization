@@ -5,8 +5,8 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1)\n"
-"POT-Creation-Date: 2026-11-24T09:51:41.527Z\n"
-"PO-Revision-Date: 2026-11-24T09:51:41.538Z\n"
+"POT-Creation-Date: 2026-12-07T18:43:15.119Z\n"
+"PO-Revision-Date: 2026-12-07T18:43:15.120Z\n"
 
 msgid ""
 "THIS NEW RELEASE INCLUDES SHARING SETTINGS PER INSTANCES. FOR THIS VERSION "
@@ -346,6 +346,9 @@ msgstr "(package import)"
 
 msgid "(manual synchronization)"
 msgstr "(manual synchronization)"
+
+msgid "Labels"
+msgstr "Labels"
 
 msgid "Type"
 msgstr "Type"
@@ -3008,6 +3011,9 @@ msgstr ""
 "No writable Monthly data sets were found on the target instance. Ask an "
 "administrator for data write access to an AFRO Monthly data set."
 
+msgid "Failed to load data elements mapping"
+msgstr "Failed to load data elements mapping"
+
 msgid "Synchronization did not return a report."
 msgstr "Synchronization did not return a report."
 
@@ -3022,6 +3028,19 @@ msgstr "The {{ignored}} values were already up to date"
 
 msgid "There are no values for the mapped data elements in the period"
 msgstr "There are no values for the mapped data elements in the period"
+
+msgid ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
+msgid_plural ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
+msgstr[0] ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
+msgstr[1] ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
 
 msgid "No mapped data elements found for the selected data set."
 msgstr "No mapped data elements found for the selected data set."

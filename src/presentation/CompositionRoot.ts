@@ -140,6 +140,8 @@ import { StorageDataStoreClient } from "../data/storage/StorageDataStoreClient";
 import { SetupWmrRequisitesByTypeUseCase } from "../domain/entities/wmr/usecases/SetupWmrRequisitesByTypeUseCase";
 import { ValidateOrgUnitUseCase } from "../domain/entities/wmr/usecases/ValidateOrgUnitUseCase";
 import { WmrAggregatedSyncUseCase } from "../domain/entities/wmr/usecases/WmrAggregatedSyncUseCase";
+import { GetWmrDataMappingUseCase } from "../domain/entities/wmr/usecases/GetWmrDataMappingUseCase";
+import { MigrateWmrLocalMappingUseCase } from "../domain/entities/wmr/usecases/MigrateWmrLocalMappingUseCase";
 import { MetadataPayloadBuilder } from "../domain/metadata/builders/MetadataPayloadBuilder";
 import { GitHubRepository } from "../domain/packages/repositories/GitHubRepository";
 import { DownloadRepository } from "../domain/storage/repositories/DownloadRepository";
@@ -544,6 +546,8 @@ export class CompositionRoot {
                 getAssignedOrgUnits: new GetWmrAssignedOrgUnitsUseCase(this.repositoryFactory, this.localInstance),
                 assignOrgUnitLevel: new AssignWmrOrgUnitLevelUseCase(this.repositoryFactory, this.localInstance),
                 checkSyncAccess: new CheckWmrSyncAccessUseCase(this.repositoryFactory, this.localInstance),
+                getDataMapping: new GetWmrDataMappingUseCase(this.repositoryFactory, this.localInstance),
+                migrateLocalMapping: new MigrateWmrLocalMappingUseCase(this.repositoryFactory, this.localInstance),
             }),
             syncDataset: (builder: SynchronizationBuilder) =>
                 new WmrAggregatedSyncUseCase(builder, this.repositoryFactory, this.localInstance),

@@ -3,7 +3,6 @@ import { Grid } from "@material-ui/core";
 import { Dropdown } from "@eyeseetea/d2-ui-components";
 import i18n from "../../../utils/i18n";
 import InstanceMappingPage from "../core/pages/instance-mapping/InstanceMappingPage";
-import { WmrSettings } from "../../../domain/entities/wmr/entities/WmrSettings";
 import { Id } from "../../../domain/common/entities/Schemas";
 import { useWmrContext } from "./context/WmrContext";
 import { Maybe } from "../../../types/utils";
@@ -12,7 +11,7 @@ import { NoticeBox } from "./components/NoticeBox";
 type MapWmrDataProps = {};
 
 export function MapWmrData(_props: MapWmrDataProps) {
-    const { syncRule, settings, loadSettings, flowKind, setRegionalPrepared } = useWmrContext();
+    const { syncRule, settings, loadSettings, flowKind, targetInstance, setRegionalPrepared } = useWmrContext();
     const [dataSetId, setDataSetId] = React.useState<Maybe<Id>>(syncRule?.localDataSetId);
 
     React.useEffect(() => {
@@ -23,7 +22,7 @@ export function MapWmrData(_props: MapWmrDataProps) {
         setRegionalPrepared(false);
     }, [setRegionalPrepared]);
 
-    if (!settings || !syncRule) {
+    if (!settings || !syncRule || !targetInstance) {
         return <NoticeBox type="loading" message={i18n.t("Loading settings...")} />;
     }
 
@@ -61,7 +60,8 @@ export function MapWmrData(_props: MapWmrDataProps) {
             {dataSetId && (
                 <Grid item xs={12}>
                     <InstanceMappingPage
-                        instanceId={WmrSettings.LOCAL_INSTANCE_ID}
+                        key={targetInstance.id}
+                        instanceId={targetInstance.id}
                         section="aggregated"
                         showHeader={false}
                         filterRows={allowedLocalIds}

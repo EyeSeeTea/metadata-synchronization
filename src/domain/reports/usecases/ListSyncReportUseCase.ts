@@ -13,6 +13,7 @@ export interface ListSyncReportUseCaseParams {
     filters?: {
         statusFilter?: string;
         syncRuleFilter?: string;
+        labels?: ReadonlyArray<string>;
         types?: SynchronizationType[];
         search?: string;
     };
@@ -35,7 +36,7 @@ export class ListSyncReportUseCase implements UseCase {
     }: ListSyncReportUseCaseParams): Promise<ListSyncReportUseCaseResult> {
         const rawData = await this.repositoryFactory.reportsRepository(this.localInstance).list();
 
-        const { statusFilter, syncRuleFilter, types, search } = filters;
+        const { statusFilter, syncRuleFilter, labels, types, search } = filters;
 
         const filteredData = search
             ? _.filter(rawData, item =>
@@ -53,6 +54,7 @@ export class ListSyncReportUseCase implements UseCase {
         const filteredObjects = _(sortedData)
             .filter(e => (statusFilter ? e.status === statusFilter : true))
             .filter(e => (syncRuleFilter ? e.syncRule === syncRuleFilter : true))
+            .filter(e => (labels ? _.some(e.labels, label => labels.includes(label)) : true))
             .filter(({ type: elementType = "metadata" }) => (types ? types.includes(elementType) : true))
             .value();
 

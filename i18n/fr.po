@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: i18next-conv\n"
-"POT-Creation-Date: 2026-11-24T09:51:41.527Z\n"
+"POT-Creation-Date: 2026-12-07T18:19:17.087Z\n"
 "PO-Revision-Date: 2020-07-10T06:53:30.625Z\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -342,6 +342,9 @@ msgstr ""
 
 msgid "(manual synchronization)"
 msgstr ""
+
+msgid "Labels"
+msgstr "Labels"
 
 msgid "Type"
 msgstr ""
@@ -2899,6 +2902,10 @@ msgstr ""
 "No writable Monthly data sets were found on the target instance. Ask an "
 "administrator for data write access to an AFRO Monthly data set."
 
+#, fuzzy
+msgid "Failed to load data elements mapping"
+msgstr "Failed to delete instances"
+
 msgid "Synchronization did not return a report."
 msgstr "Synchronization did not return a report."
 
@@ -2913,6 +2920,19 @@ msgstr "The {{ignored}} values were already up to date"
 
 msgid "There are no values for the mapped data elements in the period"
 msgstr "There are no values for the mapped data elements in the period"
+
+msgid ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
+msgid_plural ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
+msgstr[0] ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
+msgstr[1] ""
+"{{count}} mapped rows are not in {{dataSet}} and were not synchronized: "
+"{{rows}}"
 
 msgid "No mapped data elements found for the selected data set."
 msgstr "No mapped data elements found for the selected data set."

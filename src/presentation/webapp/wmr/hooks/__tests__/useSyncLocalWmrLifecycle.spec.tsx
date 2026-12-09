@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     save: vi.fn(),
     setPrepared: vi.fn(),
     context: {} as Record<string, unknown>,
+    dictionary: { aggregatedDataElements: { "de-1": { mappedId: "country-de-1" } } },
 }));
 
 vi.mock("@eyeseetea/d2-ui-components", () => ({
@@ -30,7 +31,13 @@ vi.mock("../../../../react/core/contexts/AppContext", () => ({
 }));
 vi.mock("../../context/WmrContext", () => ({ useWmrContext: () => mocks.context }));
 vi.mock("../useMappingDataElements", () => ({
-    useMappingDataElements: () => ({ dataElementsToMigrate: ["de-1"] }),
+    useMappingDataElements: () => ({
+        dataMapping: {
+            dictionary: mocks.dictionary,
+            entries: [{ sourceId: "de-1", mappedId: "country-de-1" }],
+            skipped: [],
+        },
+    }),
     getWmrSyncIds: () => ({ metadataIds: ["de-1"], mappedIndicatorIds: [] }),
 }));
 vi.mock("../../../../../domain/entities/wmr/entities/WmrSyncFlow", async () => {
@@ -53,6 +60,7 @@ const updatedRule = {
     updateDataSyncPeriod: vi.fn().mockReturnThis(),
     updateDataSyncStartDate: vi.fn().mockReturnThis(),
     updateDataSyncEndDate: vi.fn().mockReturnThis(),
+    updateTargetInstances: vi.fn().mockReturnThis(),
     toBuilder: vi.fn().mockReturnValue({}),
     type: "aggregated",
     dataParams: {},
@@ -68,8 +76,12 @@ function HookProbe() {
     return null;
 }
 
-function render(monthRange = { from: "202601", to: "202602" }) {
+const whoInstance = { id: "whoInstance" };
+const otherInstance = { id: "otherInstance" };
+
+function render(monthRange = { from: "202601", to: "202602" }, targetInstance = whoInstance) {
     contextValue = {
+        targetInstance,
         settings: {
             countryOrgUnit: { id: "country", path: "/country" },
             getSourceMetadataIds: () => ["de-1"],
@@ -171,6 +183,48 @@ describe("useSyncLocalWmr preparation lifecycle", () => {
         act(() => {
             ReactDOM.unmountComponentAtNode(container);
         });
+        resolvePreparation?.({ match: async (handlers: { success: () => Promise<void> }) => handlers.success() });
+        await act(async () => {
+            await pending;
+        });
+
+        expect(mocks.setPrepared).not.toHaveBeenCalledWith(true);
+    });
+
+    it("writes with the injected target instance mapping", async () => {
+        const execute = vi.fn(async function* (_options: unknown) {
+            yield { done: true, syncReport: report };
+        });
+        mocks.syncDataset.mockReturnValue({ execute });
+        render();
+
+        await act(async () => {
+            await renderedSync?.();
+        });
+
+        expect(execute.mock.calls.map(([options]) => options)).toEqual([
+            {
+                periods: ["202601", "202602"],
+                targetDataSetId: "staging",
+                mapping: { type: "localWrite", dictionary: mocks.dictionary },
+            },
+            {
+                periods: ["202601", "202602"],
+                targetDataSetId: "staging",
+                mapping: { type: "localWrite", dictionary: mocks.dictionary },
+            },
+        ]);
+    });
+
+    it("ignores delayed success when the target instance changes", async () => {
+        let resolvePreparation: ((value: unknown) => void) | undefined;
+        mocks.prepare.mockReturnValue(new Promise(resolve => (resolvePreparation = resolve)));
+        render();
+        let pending: Promise<void> | undefined;
+        await act(async () => {
+            pending = renderedSync?.();
+        });
+        render(undefined, otherInstance);
         resolvePreparation?.({ match: async (handlers: { success: () => Promise<void> }) => handlers.success() });
         await act(async () => {
             await pending;
