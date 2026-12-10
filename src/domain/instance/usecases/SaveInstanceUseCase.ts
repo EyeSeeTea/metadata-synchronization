@@ -91,7 +91,7 @@ export class SaveInstanceUseCase implements UseCase {
         }
 
         // Validate model and save it if there're no errors
-        const modelValidations = instance.validate();
+        const modelValidations = existedInstance ? instance.validateAsUpdateOf(existedInstance) : instance.validate();
         if (modelValidations.length > 0) return modelValidations;
 
         await this.instanceRepository.save(instance);

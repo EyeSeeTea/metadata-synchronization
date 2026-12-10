@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { mock, when, anything, instance as resolveMock, verify } from "ts-mockito";
 import { SaveInstanceUseCase } from "../SaveInstanceUseCase";
 import { InstanceRepository } from "../../repositories/InstanceRepository";
+import { ValidationError } from "../../../common/entities/Validations";
 import { ExchangeTargetType, Instance } from "../../entities/Instance";
 
 const LOCAL_URL = "http://localhost:8080";
@@ -196,4 +197,105 @@ describe("SaveInstanceUseCase", () => {
         expect(errors).toEqual([]);
         verify(repository.save(anything())).once();
     });
+
+    describe("credentials", () => {
+        // DHIS2 never returns the secret of a route, so an existing instance has no secret to resubmit
+        it("saves an existing instance without a new password when only its sharing changes", async () => {
+            const existing = buildDhisInstance({ id: "dhis1", publicAccess: "--------" });
+            const { useCase, repository } = createUseCase([existing]);
+
+            const edited = existing.update({ publicAccess: "r-------" });
+
+            const errors = await useCase.execute(edited);
+
+            expect(errors).toEqual([]);
+            expectSaved(repository, edited);
+        });
+
+        it("saves an existing token instance without a new token when only its sharing changes", async () => {
+            const existing = buildDhisInstance({ id: "dhis1", authType: "api-token", publicAccess: "--------" });
+            const { useCase, repository } = createUseCase([existing]);
+
+            const edited = existing.update({ publicAccess: "r-------" });
+
+            const errors = await useCase.execute(edited);
+
+            expect(errors).toEqual([]);
+            expectSaved(repository, edited);
+        });
+
+        it.each([
+            ["name", { name: "Renamed" }],
+            ["description", { description: "New description" }],
+            ["url", { url: "https://other.test/dhis2" }],
+            ["username", { username: "other user" }],
+        ])("requires the password again when the %s of an existing instance changes", async (_field, change) => {
+            const existing = buildDhisInstance({ id: "dhis1" });
+            const { useCase, repository } = createUseCase([existing]);
+
+            const errors = await useCase.execute(existing.update(change));
+
+            expectRequired("password", errors);
+            expectNothingSaved(repository);
+        });
+
+        it("requires the token again when the url of an existing token instance changes", async () => {
+            const existing = buildDhisInstance({ id: "dhis1", authType: "api-token" });
+            const { useCase, repository } = createUseCase([existing]);
+
+            const errors = await useCase.execute(existing.update({ url: "https://other.test/dhis2" }));
+
+            expectRequired("token", errors);
+            expectNothingSaved(repository);
+        });
+
+        it("requires the token when an existing instance switches to token authentication", async () => {
+            const existing = buildDhisInstance({ id: "dhis1" });
+            const { useCase, repository } = createUseCase([existing]);
+
+            const errors = await useCase.execute(existing.update({ authType: "api-token" }));
+
+            expectRequired("token", errors);
+            expectNothingSaved(repository);
+        });
+
+        it("requires a password to create a new instance with basic authentication", async () => {
+            const { useCase, repository } = createUseCase([]);
+
+            const errors = await useCase.execute(buildDhisInstance({ id: "dhis1" }));
+
+            expectRequired("password", errors);
+            expectNothingSaved(repository);
+        });
+    });
 });
+
+function buildDhisInstance(params: {
+    id: string;
+    authType?: "http-basic" | "api-token";
+    publicAccess?: string;
+}): Instance {
+    return Instance.build({
+        id: params.id,
+        type: "dhis",
+        name: "Remote",
+        url: "https://remote.test/dhis2",
+        authType: params.authType ?? "http-basic",
+        username: "user",
+        password: undefined,
+        token: undefined,
+        publicAccess: params.publicAccess,
+    });
+}
+
+function expectRequired(property: string, errors: ValidationError[]): void {
+    expect(errors).toEqual([expect.objectContaining({ property, error: "cannot_be_blank" })]);
+}
+
+function expectSaved(repository: InstanceRepository, instance: Instance): void {
+    verify(repository.save(instance)).once();
+}
+
+function expectNothingSaved(repository: InstanceRepository): void {
+    verify(repository.save(anything())).never();
+}

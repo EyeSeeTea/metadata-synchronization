@@ -84,15 +84,31 @@ export class InstanceD2ApiRepository implements InstanceRepository {
     }
 
     private async saveRoute(instance: Instance) {
-        const routeToUpload = buildRoute(instance);
+        const existingInstance = await this.getById(instance.id);
 
-        const existedRoute = await this.getById(instance.id);
-
-        if (existedRoute) {
-            await this.api.put(`/routes/${existedRoute.id}`, {}, routeToUpload).getData();
+        if (!existingInstance) {
+            await this.api.post("/routes", {}, buildRoute(instance)).getData();
+        } else if (instance.hasSecret) {
+            await this.api.put(`/routes/${existingInstance.id}`, {}, buildRoute(instance)).getData();
         } else {
-            await this.api.post("/routes", {}, routeToUpload).getData();
+            await this.updateRouteSharing(instance);
         }
+    }
+
+    // DHIS2 never returns the secret of a route and drops it when the route is updated (PUT or PATCH) without
+    // sending it again. Only the sharing API leaves it alone. The domain only lets an instance without secret
+    // change its sharing, so that is all there is to persist.
+    private async updateRouteSharing(instance: Instance) {
+        await this.api.sharing
+            .post(
+                { type: "route", id: instance.id },
+                {
+                    publicAccess: instance.publicAccess,
+                    userAccesses: instance.userAccesses,
+                    userGroupAccesses: instance.userGroupAccesses,
+                }
+            )
+            .getData();
     }
 
     private async deleteInstanceFromDataStore(id: string) {
