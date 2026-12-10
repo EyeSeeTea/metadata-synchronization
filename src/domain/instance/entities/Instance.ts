@@ -144,6 +144,34 @@ export class Instance extends ShareableEntity<InstanceData> {
         return validateModel<Instance>(this, validations).filter(({ property }) => filter?.includes(property) ?? true);
     }
 
+    // The secret of an instance is write-only: an instance read back from storage has none. Saving it again
+    // without a secret keeps the stored one, which is only safe when nothing but its sharing changes. Any other
+    // edit, specially of the url, must provide the secret again
+    public validateAsUpdateOf(existing: Instance): ValidationError[] {
+        const validateWithoutSecrets = this.type === "dhis" && !this.hasSecret && this.hasSameDetailsAs(existing);
+        const secretProperties = ["password", "token"];
+
+        return validateWithoutSecrets
+            ? this.validate().filter(({ property }) => !secretProperties.includes(property))
+            : this.validate();
+    }
+
+    public get hasSecret(): boolean {
+        return !!this.password || !!this.token;
+    }
+
+    public hasSameDetailsAs(other: Instance): boolean {
+        const details = (instance: Instance) => ({
+            name: instance.name,
+            description: instance.description,
+            url: instance.url,
+            authType: instance.authType ?? "http-basic",
+            username: instance.username,
+        });
+
+        return _.isEqual(details(this), details(other));
+    }
+
     public update(data?: Partial<Pick<Instance, keyof InstanceData>>): Instance {
         return Instance.build({ ...this.data, ...data });
     }
