@@ -198,6 +198,7 @@ export abstract class GenericMappingUseCase {
         selectedItem,
         defaultValue,
         filter,
+        destinationCandidates,
     }: {
         destinationInstance: DataSource;
         selectedItem: {
@@ -208,10 +209,18 @@ export abstract class GenericMappingUseCase {
         };
         defaultValue?: string;
         filter?: string[];
+        destinationCandidates?: MetadataPackage<IdentifiableRef>;
     }): Promise<MetadataMapping[]> {
-        const destinationMetadata = await this.repositoryFactory
-            .metadataRepository(destinationInstance)
-            .lookupSimilar(selectedItem);
+        // When the valid destination ids are known, fetch them by id. Searching by name over the whole
+        // destination metadata can take minutes on big instances (e.g. organisation unit groups with
+        // very long translations make the "token" filter extremely slow).
+        const knownCandidates =
+            destinationCandidates ??
+            (filter ? await this.getDestinationCandidates(destinationInstance, filter) : undefined);
+
+        const destinationMetadata = knownCandidates
+            ? _.mapValues(knownCandidates, items => items?.filter(item => isSimilar(item, selectedItem)))
+            : await this.repositoryFactory.metadataRepository(destinationInstance).lookupSimilar(selectedItem);
 
         const aggregateExportMetadata = selectedItem.aggregateExportCategoryOptionCombo
             ? await this.repositoryFactory
@@ -262,6 +271,21 @@ export abstract class GenericMappingUseCase {
         }));
     }
 
+    private async getDestinationCandidates(
+        destinationInstance: DataSource,
+        ids: string[]
+    ): Promise<MetadataPackage<IdentifiableRef>> {
+        if (ids.length === 0) return {};
+
+        return this.repositoryFactory
+            .metadataRepository(destinationInstance)
+            .getMetadataByIds<IdentifiableRef>(
+                ids,
+                { id: true, name: true, code: true, path: true, level: true },
+                true
+            );
+    }
+
     protected async autoMapCollection(
         destinationInstance: DataSource,
         originMetadata: CombinedMetadata[],
@@ -270,6 +294,7 @@ export abstract class GenericMappingUseCase {
     ) {
         if (originMetadata.length === 0) return {};
         const filter = _.compact(destinationMetadata.map(({ id }) => cleanNestedMappedId(id)));
+        const destinationCandidates = await this.getDestinationCandidates(destinationInstance, filter);
 
         const mapping: {
             [id: string]: MetadataMapping;
@@ -281,6 +306,7 @@ export abstract class GenericMappingUseCase {
                 selectedItem: { ...item, id: cleanNestedMappedId(item.id) },
                 defaultValue,
                 filter,
+                destinationCandidates,
             });
             if (item.id && candidate) {
                 mapping[item.id] = {
@@ -426,6 +452,25 @@ export abstract class GenericMappingUseCase {
 
         return [...dataElementsOption1, ...dataElementsOption2];
     }
+}
+
+// Same criteria as the destination lookup by id, code or name (all the words of the name must be contained)
+function isSimilar(item: IdentifiableRef, selectedItem: { id: string; name: string; code?: string }): boolean {
+    return (
+        item.id === selectedItem.id ||
+        (!!selectedItem.code && item.code === selectedItem.code) ||
+        containsAllWords(item.name, selectedItem.name)
+    );
+}
+
+function containsAllWords(text: string | undefined, search: string): boolean {
+    const words = search
+        .toLowerCase()
+        .replace(/[^\p{L}0-9]/gu, " ")
+        .split(/\s+/)
+        .filter(Boolean);
+
+    return !!text && words.length > 0 && words.every(word => text.toLowerCase().includes(word));
 }
 
 interface CombinedMetadata {
