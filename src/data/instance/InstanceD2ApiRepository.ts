@@ -142,9 +142,11 @@ export class InstanceD2ApiRepository implements InstanceRepository {
                 Namespace.INSTANCES
             );
 
+            const ownRouteIds = new Set(dataStoreInstances.map(({ id }) => id));
             const routes = await this.routes.list();
 
-            const routeInstances = routes.map(this.buildInstance);
+            // Routes of other apps are not ours: do not build instances for them nor send requests through them.
+            const routeInstances = routes.filter(route => ownRouteIds.has(route.id)).map(this.buildInstance);
 
             const routeInstancesWithVersion = await promiseMap(routeInstances, async targetInstance => {
                 const d2ApiByInstance = getD2APiFromInstance(this.instance, targetInstance);

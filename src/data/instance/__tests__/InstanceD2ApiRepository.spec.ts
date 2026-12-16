@@ -27,10 +27,43 @@ const exchangeInstance = Instance.build({
     type: "aggregated-data-exchange",
 });
 
+const foreignRouteInstance = Instance.build({
+    id: "foreignRoute",
+    name: "Foreign",
+    url: "https://foreign.test",
+    username: "user",
+    password: "secret",
+    type: "dhis",
+});
+
 describe("InstanceD2ApiRepository", () => {
     const servers: Server[] = [];
 
     afterEach(() => servers.splice(0).forEach(server => server.shutdown()));
+
+    describe("getAll", () => {
+        it("returns only the instances stored by the app", async () => {
+            const { repository } = givenAnInstanceRepository({
+                storedInstances: [dhisInstance],
+                foreignRoutes: [foreignRouteInstance],
+            });
+
+            const instances = await repository.getAll({});
+
+            expect(instances.map(({ id }) => id)).toEqual([localInstance.id, "targetRoute"]);
+        });
+
+        it("sends no request through the routes of other apps", async () => {
+            const { repository, routeRuns } = givenAnInstanceRepository({
+                storedInstances: [dhisInstance],
+                foreignRoutes: [foreignRouteInstance],
+            });
+
+            await repository.getAll({});
+
+            expect(routeRuns).toEqual(["targetRoute"]);
+        });
+    });
 
     describe("save", () => {
         it("creates the route without fixed headers, so the client's Content-Type is sent only once", async () => {
@@ -143,11 +176,17 @@ describe("InstanceD2ApiRepository", () => {
     });
 
     function givenAnInstanceRepository(
-        options: { storedInstances?: Instance[]; orphanRoutes?: Instance[]; failingRouteWrites?: boolean } = {}
+        options: {
+            storedInstances?: Instance[];
+            orphanRoutes?: Instance[];
+            foreignRoutes?: Instance[];
+            failingRouteWrites?: boolean;
+        } = {}
     ) {
-        const { storedInstances = [], orphanRoutes = [], failingRouteWrites = false } = options;
+        const { storedInstances = [], orphanRoutes = [], foreignRoutes = [], failingRouteWrites = false } = options;
         const writes: string[] = [];
         const postedRoutes: unknown[] = [];
+        const routeRuns: string[] = [];
         let listings = 0;
 
         const server = startDhis({ urlPrefix: baseUrl });
@@ -155,7 +194,7 @@ describe("InstanceD2ApiRepository", () => {
 
         server.get("/routes", async (_schema, request) => {
             const wantedId = String(request.queryParams.filter ?? "").replace("id:eq:", "");
-            const routes = [...storedInstances, ...orphanRoutes]
+            const routes = [...storedInstances, ...orphanRoutes, ...foreignRoutes]
                 .filter(({ type }) => type === "dhis")
                 .map(buildRoute)
                 .filter(route => !wantedId || route.id === wantedId);
@@ -163,7 +202,10 @@ describe("InstanceD2ApiRepository", () => {
             if (!wantedId) listings++;
             return { routes };
         });
-        server.get("/routes/:id/run/api/system/info", async () => ({ version: "2.43" }));
+        server.get("/routes/:id/run/api/system/info", async (_schema, request) => {
+            routeRuns.push(request.params.id);
+            return { version: "2.43" };
+        });
         server.post("/routes", async (_schema, request) => {
             const route = JSON.parse(request.requestBody);
             writes.push(`route POST ${route.id}`);
@@ -193,6 +235,6 @@ describe("InstanceD2ApiRepository", () => {
 
         const repository = new InstanceD2ApiRepository(localInstance, storageClientFactory);
 
-        return { repository, writes, postedRoutes, routeListings: () => listings };
+        return { repository, writes, postedRoutes, routeRuns, routeListings: () => listings };
     }
 });
