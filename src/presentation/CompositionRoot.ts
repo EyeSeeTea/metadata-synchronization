@@ -16,6 +16,7 @@ import { RulesD2ApiRepository } from "../data/rules/RulesD2ApiRepository";
 import { SchedulerExecutionInfoD2ApiRepository } from "../data/scheduler/SchedulerExecutionInfoD2ApiRepository";
 import { SettingsD2ApiRepository } from "../data/settings/SettingsD2ApiRepository";
 import { DownloadWebRepository } from "../data/storage/DownloadWebRepository";
+import { RoutesD2Api } from "../data/routes/RoutesD2Api";
 import { StoreD2ApiRepository } from "../data/stores/StoreD2ApiRepository";
 import { SystemInfoD2ApiRepository } from "../data/system-info/SystemInfoD2ApiRepository";
 import { TEID2ApiRepository } from "../data/tracked-entity-instances/TEID2ApiRepository";
@@ -579,7 +580,7 @@ export function registerDynamicRepositoriesInFactory(
     repositoryFactory.bindByInstance(Repositories.StoreRepository, (instance: Instance) => {
         const storageClient = repositoryFactory.configRepository(instance);
 
-        return new StoreD2ApiRepository(storageClient);
+        return new StoreD2ApiRepository(storageClient, new RoutesD2Api(getD2APiFromInstance(instance)));
     });
 
     repositoryFactory.bindByInstance(Repositories.InstanceRepository, (instance: Instance) => {
