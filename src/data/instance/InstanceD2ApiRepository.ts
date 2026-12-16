@@ -11,12 +11,16 @@ import { StorageClientFactory } from "../config/StorageClientFactory";
 import { Namespace } from "../storage/Namespaces";
 import { buildRoute, D2Route } from "./D2Route";
 import { StorageClient } from "../../domain/storage/repositories/StorageClient";
+import { RoutesD2Api } from "../routes/RoutesD2Api";
+
 export class InstanceD2ApiRepository implements InstanceRepository {
     private api: D2Api;
+    private routes: RoutesD2Api;
     private cache = new InmemoryCache();
 
     constructor(private instance: Instance, private storageClientFactory: StorageClientFactory) {
         this.api = getD2APiFromInstance(instance);
+        this.routes = new RoutesD2Api(this.api);
     }
 
     async getAll({ search, ids, types }: InstancesFilter): Promise<Instance[]> {
@@ -64,13 +68,8 @@ export class InstanceD2ApiRepository implements InstanceRepository {
 
     async delete(id: string): Promise<void> {
         try {
-            const instance = await this.getById(id);
-
             // The route holds the credentials: delete it first so a failure never leaves it behind without an entry.
-            if (instance === undefined || instance.type === "dhis") {
-                await this.deleteRoute(id);
-            }
-
+            await this.routes.delete(id);
             await this.deleteInstanceFromDataStore(id);
         } finally {
             this.cache.clear();
@@ -97,25 +96,13 @@ export class InstanceD2ApiRepository implements InstanceRepository {
     }
 
     private async saveRoute(instance: Instance) {
-        const routeToUpload = buildRoute(instance);
-
-        const existedRoute = await this.getById(instance.id);
-
-        if (existedRoute) {
-            await this.api.put(`/routes/${existedRoute.id}`, {}, routeToUpload).getData();
-        } else {
-            await this.api.post("/routes", {}, routeToUpload).getData();
-        }
+        await this.routes.upsert(buildRoute(instance));
     }
 
     private async deleteInstanceFromDataStore(id: string) {
         const storageClient = await this.getStorageClient();
 
         await storageClient.removeObjectInCollection(Namespace.INSTANCES, id);
-    }
-
-    private async deleteRoute(id: string) {
-        await this.api.delete(`/routes/${id}`, {}).getData();
     }
 
     private buildInstance(route: D2Route): Instance {
@@ -155,14 +142,9 @@ export class InstanceD2ApiRepository implements InstanceRepository {
                 Namespace.INSTANCES
             );
 
-            const response = await this.api
-                .get<{ routes: D2Route[] }>("/routes", {
-                    paging: false,
-                    fields: "*",
-                })
-                .getData();
+            const routes = await this.routes.list();
 
-            const routeInstances = response.routes.map(this.buildInstance);
+            const routeInstances = routes.map(this.buildInstance);
 
             const routeInstancesWithVersion = await promiseMap(routeInstances, async targetInstance => {
                 const d2ApiByInstance = getD2APiFromInstance(this.instance, targetInstance);

@@ -82,6 +82,14 @@ describe("InstanceD2ApiRepository", () => {
             expect(routeListings()).toBe(listingsBeforeSave + 1);
         });
 
+        it("updates the route that a previous failed save left without its instance entry", async () => {
+            const { repository, writes } = givenAnInstanceRepository({ orphanRoutes: [dhisInstance] });
+
+            await repository.save(dhisInstance);
+
+            expect(writes).toEqual(["route PUT targetRoute", "datastore save targetRoute"]);
+        });
+
         it("stores an instance that has no route only in the datastore", async () => {
             const { repository, writes } = givenAnInstanceRepository();
 
@@ -134,8 +142,10 @@ describe("InstanceD2ApiRepository", () => {
         });
     });
 
-    function givenAnInstanceRepository(options: { storedInstances?: Instance[]; failingRouteWrites?: boolean } = {}) {
-        const { storedInstances = [], failingRouteWrites = false } = options;
+    function givenAnInstanceRepository(
+        options: { storedInstances?: Instance[]; orphanRoutes?: Instance[]; failingRouteWrites?: boolean } = {}
+    ) {
+        const { storedInstances = [], orphanRoutes = [], failingRouteWrites = false } = options;
         const writes: string[] = [];
         const postedRoutes: unknown[] = [];
         let listings = 0;
@@ -143,15 +153,25 @@ describe("InstanceD2ApiRepository", () => {
         const server = startDhis({ urlPrefix: baseUrl });
         servers.push(server);
 
-        server.get("/routes", async () => {
-            listings++;
-            return { routes: storedInstances.filter(({ type }) => type === "dhis").map(buildRoute) };
+        server.get("/routes", async (_schema, request) => {
+            const wantedId = String(request.queryParams.filter ?? "").replace("id:eq:", "");
+            const routes = [...storedInstances, ...orphanRoutes]
+                .filter(({ type }) => type === "dhis")
+                .map(buildRoute)
+                .filter(route => !wantedId || route.id === wantedId);
+
+            if (!wantedId) listings++;
+            return { routes };
         });
         server.get("/routes/:id/run/api/system/info", async () => ({ version: "2.43" }));
         server.post("/routes", async (_schema, request) => {
             const route = JSON.parse(request.requestBody);
             writes.push(`route POST ${route.id}`);
             postedRoutes.push(route);
+            return failingRouteWrites ? new Response(500, {}, { status: "ERROR" }) : { status: "OK" };
+        });
+        server.put("/routes/:id", async (_schema, request) => {
+            writes.push(`route PUT ${request.params.id}`);
             return failingRouteWrites ? new Response(500, {}, { status: "ERROR" }) : { status: "OK" };
         });
         server.delete("/routes/:id", async (_schema, request) => {
