@@ -50,18 +50,31 @@ export class InstanceD2ApiRepository implements InstanceRepository {
     }
 
     async save(instance: Instance): Promise<void> {
-        await this.saveInstanceInDataStore(instance);
+        try {
+            // The route holds the credentials: write it first so a failure never leaves an instance without it.
+            if (instance.type === "dhis") {
+                await this.saveRoute(instance);
+            }
 
-        if (instance.type === "dhis") {
-            await this.saveRoute(instance);
+            await this.saveInstanceInDataStore(instance);
+        } finally {
+            this.cache.clear();
         }
-
-        this.cache.clear();
     }
 
     async delete(id: string): Promise<void> {
-        await this.deleteInstanceFromDataStore(id);
-        await this.deleteRoute(id);
+        try {
+            const instance = await this.getById(id);
+
+            // The route holds the credentials: delete it first so a failure never leaves it behind without an entry.
+            if (instance === undefined || instance.type === "dhis") {
+                await this.deleteRoute(id);
+            }
+
+            await this.deleteInstanceFromDataStore(id);
+        } finally {
+            this.cache.clear();
+        }
     }
 
     private getStorageClient(): Promise<StorageClient> {
@@ -102,7 +115,6 @@ export class InstanceD2ApiRepository implements InstanceRepository {
     }
 
     private async deleteRoute(id: string) {
-        this.cache.clear();
         await this.api.delete(`/routes/${id}`, {}).getData();
     }
 
