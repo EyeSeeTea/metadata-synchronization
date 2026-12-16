@@ -220,7 +220,7 @@ export class GitHubOctokitRepository implements GitHubRepository {
     }
 
     @cache()
-    private async getOctoKit(token: string): Promise<Octokit> {
+    private async getOctoKit(token?: string): Promise<Octokit> {
         return new Octokit({ auth: token });
     }
 

@@ -1,5 +1,5 @@
 import { Instance } from "../../instance/entities/Instance";
-import { Store } from "../../stores/entities/Store";
+import { isStoreSource, Store } from "../../stores/entities/Store";
 
 export type PackageSource = Instance | Store;
 
@@ -8,5 +8,5 @@ export const isInstance = (source: PackageSource): source is Instance => {
 };
 
 export const isStore = (source: PackageSource): source is Store => {
-    return (source as Store).token !== undefined;
+    return isStoreSource(source);
 };

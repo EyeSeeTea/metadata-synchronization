@@ -19,7 +19,7 @@ import { useEffect, useState } from "react";
 import { JsonView, Props, defaultStyles } from "react-json-view-lite";
 import { SynchronizationReport } from "../../../../../domain/reports/entities/SynchronizationReport";
 import { ErrorMessage, SynchronizationResult } from "../../../../../domain/reports/entities/SynchronizationResult";
-import { Store } from "../../../../../domain/stores/entities/Store";
+import { isStoreSource, Store } from "../../../../../domain/stores/entities/Store";
 import {
     SynchronizationResultType,
     SynchronizationType,
@@ -150,12 +150,10 @@ interface SyncSummaryProps {
 }
 
 const getOriginName = (source: NamedRef | Store) => {
-    if ((source as Store).token) {
-        const store = source as Store;
-        return store.account + " - " + store.repository;
+    if (isStoreSource(source)) {
+        return source.account + " - " + source.repository;
     } else {
-        const instance = source as NamedRef;
-        return instance.name;
+        return source.name;
     }
 };
 
