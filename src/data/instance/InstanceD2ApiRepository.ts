@@ -111,7 +111,8 @@ export class InstanceD2ApiRepository implements InstanceRepository {
             id: route.id,
             name: route.name,
             url: removeTrailingSlash(route.url.replace("**", "")),
-            authType: route.auth?.type,
+            // "api-headers" is only used by store routes, never by instances
+            authType: route.auth?.type === "api-headers" ? undefined : route.auth?.type,
             token: route.auth?.token,
             username: route.auth?.username,
             password: route.auth?.password,
