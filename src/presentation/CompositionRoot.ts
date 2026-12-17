@@ -174,7 +174,7 @@ export class CompositionRoot {
 
     constructor(public readonly localInstance: Instance) {
         this.repositoryFactory = new DynamicRepositoryFactory();
-        this.gitHubRepository = new GitHubOctokitRepository();
+        this.gitHubRepository = new GitHubOctokitRepository(this.localInstance);
         this.downloadRepository = new DownloadWebRepository();
         this.transformationRepository = new TransformationD2ApiRepository();
         this.instanceRepository = new InstanceD2ApiRepository(
@@ -302,7 +302,7 @@ export class CompositionRoot {
             list: new ListPackagesUseCase(this.repositoryFactory, this.userRepository, this.localInstance),
             listStore: new ListStorePackagesUseCase(
                 this.repositoryFactory,
-                new GitHubOctokitRepository(),
+                new GitHubOctokitRepository(this.localInstance),
                 this.localInstance
             ),
             create: new CreatePackageUseCase(
