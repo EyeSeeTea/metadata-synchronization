@@ -11,20 +11,6 @@ const store: Store = {
     default: false,
 };
 
-const givenAReportWithOrigin = (origin: SynchronizationResult["origin"]): SynchronizationReport => {
-    const report = SynchronizationReport.create("metadata", "user01");
-
-    report.addSyncResult({
-        status: "SUCCESS",
-        instance: { id: "target01", name: "Target" },
-        origin,
-        date: new Date("2026-12-16"),
-        type: "metadata",
-    });
-
-    return report;
-};
-
 describe("SynchronizationReport.getResultsForSave", () => {
     it("keeps a store origin without its token", () => {
         const report = givenAReportWithOrigin(store);
@@ -47,3 +33,17 @@ describe("SynchronizationReport.getResultsForSave", () => {
         expect(saved.origin).toEqual({ id: "origin01", name: "Origin" });
     });
 });
+
+const givenAReportWithOrigin = (origin: SynchronizationResult["origin"]): SynchronizationReport => {
+    const report = SynchronizationReport.create("metadata", "user01");
+
+    report.addSyncResult({
+        status: "SUCCESS",
+        instance: { id: "target01", name: "Target" },
+        origin,
+        date: new Date("2026-12-16"),
+        type: "metadata",
+    });
+
+    return report;
+};
