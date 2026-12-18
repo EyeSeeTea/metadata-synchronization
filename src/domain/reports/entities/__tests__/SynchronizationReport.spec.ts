@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Store } from "../../../stores/entities/Store";
+import { StoreData } from "../../../stores/entities/Store";
 import { SynchronizationReport } from "../SynchronizationReport";
 import { SynchronizationResult } from "../SynchronizationResult";
 
-const store: Store = {
+const store: StoreData = {
     id: "store01",
     token: "ghp_secret",
     account: "EyeSeeTea",

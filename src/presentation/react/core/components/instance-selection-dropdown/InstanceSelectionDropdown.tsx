@@ -5,7 +5,7 @@ import i18n from "../../../../../utils/i18n";
 import { Maybe } from "../../../../../types/utils";
 import Dropdown, { DropdownViewOption } from "../dropdown/Dropdown";
 import { useAppContext } from "../../contexts/AppContext";
-import { Store } from "../../../../../domain/stores/entities/Store";
+import { StoreData } from "../../../../../domain/stores/entities/Store";
 import { User } from "../../../../../domain/user/entities/User";
 
 export type InstanceSelectionOption = "local" | "remote" | "store";
@@ -17,7 +17,7 @@ export interface InstanceSelectionDropdownProps {
     selectedInstance: Maybe<string>;
     onChangeSelected: <T extends InstanceSelectionOption>(
         type: T,
-        instance?: T extends "remote" ? Instance : T extends "store" ? Store : never
+        instance?: T extends "remote" ? Instance : T extends "store" ? StoreData : never
     ) => void;
     view?: DropdownViewOption;
     title?: string;
@@ -36,7 +36,7 @@ export const InstanceSelectionDropdown: React.FC<InstanceSelectionDropdownProps>
         const { compositionRoot } = useAppContext();
 
         const [instances, setInstances] = useState<Instance[]>([]);
-        const [stores, setStores] = useState<Store[]>([]);
+        const [stores, setStores] = useState<StoreData[]>([]);
         const [user, setUser] = useState<User>();
 
         const updateSelectedInstance = useCallback(

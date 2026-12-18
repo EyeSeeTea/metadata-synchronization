@@ -7,7 +7,7 @@ import { Ref } from "../../../../../domain/common/entities/Ref";
 import { Instance } from "../../../../../domain/instance/entities/Instance";
 import { SynchronizationReport } from "../../../../../domain/reports/entities/SynchronizationReport";
 import { SynchronizationRule } from "../../../../../domain/rules/entities/SynchronizationRule";
-import { Store } from "../../../../../domain/stores/entities/Store";
+import { StoreData } from "../../../../../domain/stores/entities/Store";
 import { SynchronizationType } from "../../../../../domain/synchronization/entities/SynchronizationType";
 import i18n from "../../../../../utils/i18n";
 import { D2Model } from "../../../../../models/dhis/default";
@@ -263,7 +263,7 @@ const ManualSyncPage: React.FC = () => {
     ];
 
     const updateSourceInstance = useCallback(
-        (_type: InstanceSelectionOption, instance?: Instance | Store) => {
+        (_type: InstanceSelectionOption, instance?: Instance | StoreData) => {
             const originInstance = instance?.id ?? "LOCAL";
             const targetInstances = originInstance === "LOCAL" ? [] : ["LOCAL"];
 

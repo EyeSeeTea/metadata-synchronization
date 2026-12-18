@@ -1,14 +1,17 @@
 import { Response, Server } from "miragejs";
 import { afterEach, describe, expect, it } from "vitest";
 import { Instance } from "../../../domain/instance/entities/Instance";
-import { Store } from "../../../domain/stores/entities/Store";
+import { Store, StoreData } from "../../../domain/stores/entities/Store";
 import { startDhis } from "../../../utils/dhisServer";
 import { GitHubOctokitRepository } from "../GitHubOctokitRepository";
 
 const localInstance = Instance.build({ url: "http://origin.test", name: "Local", type: "local" });
 
-const store: Store = { id: "store01", account: "EyeSeeTea", repository: "metadata-store", default: false };
+const storeData: StoreData = { id: "store01", account: "EyeSeeTea", repository: "metadata-store", default: false };
+const store = Store.restore(storeData);
 const token = "ghp_secret";
+
+const withToken = (token: string) => Store.createExisting({ ...storeData, token }).getOrThrow();
 
 const branch = { name: "main", commit: { sha: "abc", url: "" }, protected: false };
 
@@ -52,7 +55,7 @@ describe("GitHubOctokitRepository", () => {
         it("validates the token with a temporary route and deletes it afterwards", async () => {
             const { repository, routeWrites, runRequests } = givenAGitHubRepository();
 
-            const result = await repository.validateStore({ ...store, token });
+            const result = await repository.validateStore(withToken(token));
 
             expect(result.value.data).toEqual({ read: true, write: true });
             const [created, deleted] = routeWrites;
@@ -68,7 +71,7 @@ describe("GitHubOctokitRepository", () => {
         it("never touches the route saved for the store", async () => {
             const { repository, routeWrites } = givenAGitHubRepository({ existingRouteIds: [store.id] });
 
-            await repository.validateStore({ ...store, token });
+            await repository.validateStore(withToken(token));
 
             expect(routeWrites.map(write => write.route?.id ?? write.routeId)).not.toContain(store.id);
         });
@@ -76,10 +79,38 @@ describe("GitHubOctokitRepository", () => {
         it("deletes the temporary route when GitHub rejects the token", async () => {
             const { repository, routeWrites } = givenAGitHubRepository({ badCredentials: true });
 
-            const result = await repository.validateStore({ ...store, token });
+            const result = await repository.validateStore(withToken(token));
 
             expect(result.value.error).toBe("BAD_CREDENTIALS");
             expect(routeWrites.map(write => write.method)).toEqual(["POST", "DELETE"]);
+        });
+
+        it("validates the route saved for the store when the token is empty", async () => {
+            const { repository, routeWrites, runRequests } = givenAGitHubRepository({ existingRouteIds: [store.id] });
+
+            const result = await repository.validateStore(store);
+
+            expect(result.value.data).toEqual({ read: true, write: true });
+            expect(routeWrites).toEqual([]);
+            expect(runRequests.map(request => request.routeId)).toEqual([store.id, store.id]);
+        });
+
+        it("reports a token storage error when the temporary route cannot be created", async () => {
+            const { repository, runRequests } = givenAGitHubRepository({ failingRouteWrites: true });
+
+            const result = await repository.validateStore(withToken(token));
+
+            expect(result.value.error).toBe("TOKEN_STORAGE_ERROR");
+            expect(runRequests).toEqual([]);
+        });
+
+        it("reports a token storage error when the saved route cannot be checked", async () => {
+            const { repository, runRequests } = givenAGitHubRepository({ failingRouteReads: true });
+
+            const result = await repository.validateStore(store);
+
+            expect(result.value.error).toBe("TOKEN_STORAGE_ERROR");
+            expect(runRequests).toEqual([]);
         });
 
         it("does not create any route without token", async () => {
@@ -96,7 +127,7 @@ describe("GitHubOctokitRepository", () => {
         it("sends the GitHub token only to the route endpoint of DHIS2, never to GitHub", async () => {
             const { repository, requests } = givenAGitHubRepository();
 
-            await repository.validateStore({ ...store, token });
+            await repository.validateStore(withToken(token));
 
             const runs = requests.filter(request => request.url.includes("/run/"));
             expect(runs.length).toBeGreaterThan(0);
@@ -105,8 +136,20 @@ describe("GitHubOctokitRepository", () => {
         });
     });
 
-    function givenAGitHubRepository(options: { existingRouteIds?: string[]; badCredentials?: boolean } = {}) {
-        const { existingRouteIds = [], badCredentials = false } = options;
+    function givenAGitHubRepository(
+        options: {
+            existingRouteIds?: string[];
+            badCredentials?: boolean;
+            failingRouteWrites?: boolean;
+            failingRouteReads?: boolean;
+        } = {}
+    ) {
+        const {
+            existingRouteIds = [],
+            badCredentials = false,
+            failingRouteWrites = false,
+            failingRouteReads = false,
+        } = options;
         const runRequests: { routeId: string; path: string; authorization: string | undefined }[] = [];
         const routeWrites: { method: string; routeId?: string; route?: { id: string } }[] = [];
         const requests: { url: string; headers: Record<string, string> }[] = [];
@@ -120,11 +163,14 @@ describe("GitHubOctokitRepository", () => {
         };
 
         server.get("/routes", async (_schema, request) => {
+            if (failingRouteReads) return new Response(500, {}, { status: "ERROR" });
+
             const wantedId = String(request.queryParams.filter ?? "").replace("id:eq:", "");
             return { routes: [...routeIds].filter(id => id === wantedId).map(id => ({ id })) };
         });
         server.post("/routes", async (_schema, request) => {
             const route = JSON.parse(request.requestBody);
+            if (failingRouteWrites) return new Response(403, {}, { status: "ERROR" });
             routeIds.add(route.id);
             routeWrites.push({ method: "POST", route });
             return { status: "OK" };

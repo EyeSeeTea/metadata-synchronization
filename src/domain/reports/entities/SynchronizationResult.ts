@@ -1,6 +1,6 @@
 import { NamedRef } from "../../common/entities/Ref";
 import { Instance } from "../../instance/entities/Instance";
-import { Store } from "../../stores/entities/Store";
+import { StoreData } from "../../stores/entities/Store";
 import { SynchronizationPayload } from "../../synchronization/entities/SynchronizationPayload";
 import { SynchronizationResultType } from "../../synchronization/entities/SynchronizationType";
 
@@ -24,7 +24,7 @@ export interface ErrorMessage {
 
 export interface SynchronizationResult {
     status: SynchronizationStatus;
-    origin?: NamedRef | Store; // TODO: Create union
+    origin?: NamedRef | StoreData; // TODO: Create union
     instance: NamedRef;
     originPackage?: NamedRef;
     date: Date;

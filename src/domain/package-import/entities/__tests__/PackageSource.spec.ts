@@ -3,7 +3,12 @@ import { Instance } from "../../../instance/entities/Instance";
 import { Store } from "../../../stores/entities/Store";
 import { isStore } from "../PackageSource";
 
-const storeWithoutToken: Store = { id: "store01", account: "EyeSeeTea", repository: "metadata-store", default: false };
+const storeWithoutToken = Store.restore({
+    id: "store01",
+    account: "EyeSeeTea",
+    repository: "metadata-store",
+    default: false,
+});
 
 describe("isStore", () => {
     it("recognizes a store that has no token", () => {

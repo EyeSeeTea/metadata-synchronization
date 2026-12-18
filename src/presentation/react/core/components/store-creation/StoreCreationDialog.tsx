@@ -9,7 +9,7 @@ import {
 } from "@eyeseetea/d2-ui-components";
 import React, { useCallback, useMemo, useState } from "react";
 import { GitHubError } from "../../../../../domain/packages/entities/Errors";
-import { Store } from "../../../../../domain/stores/entities/Store";
+import { StoreData, StoreDraft } from "../../../../../domain/stores/entities/Store";
 import i18n from "../../../../../utils/i18n";
 import { useAppContext } from "../../contexts/AppContext";
 import Linkify from "react-linkify";
@@ -18,7 +18,7 @@ import helpStoreGithub from "../../../../assets/img/help-store-github.png";
 interface StoreCreationDialogProps {
     isOpen: boolean;
     onClose: () => void;
-    onSaved: (store: Store) => void;
+    onSaved: (store: StoreData) => void;
 }
 
 const initialState = { id: "", token: "", account: "", repository: "", default: false };
@@ -29,10 +29,10 @@ const StoreCreationDialog: React.FC<StoreCreationDialogProps> = ({ isOpen, onClo
     const snackbar = useSnackbar();
     const loading = useLoading();
 
-    const [state, setState] = useState<Store>(initialState);
+    const [state, setState] = useState<StoreDraft>(initialState);
     const [dialogProps, updateDialog] = useState<ConfirmationDialogProps | null>(null);
 
-    const onChangeField = (field: keyof Store) => {
+    const onChangeField = (field: keyof StoreDraft) => {
         return (event: React.ChangeEvent<HTMLInputElement>) => {
             const value = event.target.value;
             setState(state => ({ ...state, [field]: value }));
@@ -47,6 +47,10 @@ const StoreCreationDialog: React.FC<StoreCreationDialogProps> = ({ isOpen, onClo
                 return i18n.t("The account is empty");
             case "NO_REPOSITORY":
                 return i18n.t("The repository is empty");
+            case "INVALID_ACCOUNT":
+                return i18n.t("The account is not a valid GitHub account");
+            case "INVALID_REPOSITORY":
+                return i18n.t("The repository is not a valid GitHub repository name");
             case "BAD_CREDENTIALS":
                 return i18n.t("The token is invalid");
             case "NOT_FOUND":
@@ -60,7 +64,7 @@ const StoreCreationDialog: React.FC<StoreCreationDialogProps> = ({ isOpen, onClo
     const testConnection = useCallback(async () => {
         loading.show(true, i18n.t("Testing GitHub connection"));
 
-        const validation = await compositionRoot.store.validate(state as Store);
+        const validation = await compositionRoot.store.validate(state);
         validation.match({
             error: error => {
                 snackbar.error(validateError(error));
@@ -81,6 +85,8 @@ const StoreCreationDialog: React.FC<StoreCreationDialogProps> = ({ isOpen, onClo
                 case "NO_TOKEN":
                 case "NO_ACCOUNT":
                 case "NO_REPOSITORY":
+                case "INVALID_ACCOUNT":
+                case "INVALID_REPOSITORY":
                     return snackbar.error(validateError(error));
                 default: {
                     updateDialog({
@@ -92,7 +98,7 @@ const StoreCreationDialog: React.FC<StoreCreationDialogProps> = ({ isOpen, onClo
                             updateDialog(null);
                         },
                         onSave: async () => {
-                            const saveResult = await compositionRoot.store.update(state as Store, false);
+                            const saveResult = await compositionRoot.store.update(state, false);
 
                             saveResult.match({
                                 error: error => snackbar.error(validateError(error)),
@@ -110,7 +116,7 @@ const StoreCreationDialog: React.FC<StoreCreationDialogProps> = ({ isOpen, onClo
             }
         };
 
-        const result = await compositionRoot.store.update(state as Store);
+        const result = await compositionRoot.store.update(state);
         result.match({
             error: error => handleError(error),
             success: store => {

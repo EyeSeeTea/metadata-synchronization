@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Linkify from "react-linkify";
 import { useHistory, useParams } from "react-router-dom";
 import { GitHubError } from "../../../../../domain/packages/entities/Errors";
-import { Store } from "../../../../../domain/stores/entities/Store";
+import { StoreDraft } from "../../../../../domain/stores/entities/Store";
 import i18n from "../../../../../utils/i18n";
 import { useAppContext } from "../../../../react/core/contexts/AppContext";
 import PageHeader from "../../../../react/core/components/page-header/PageHeader";
@@ -20,7 +20,7 @@ const StoreCreationPage: React.FC = () => {
 
     const { id, action } = useParams<{ id: string; action: "edit" | "new" }>();
 
-    const [state, setState] = useState<Store>({
+    const [state, setState] = useState<StoreDraft>({
         id: "",
         token: "",
         account: "",
@@ -43,7 +43,7 @@ const StoreCreationPage: React.FC = () => {
             });
     }, [compositionRoot, id, snackbar]);
 
-    const onChangeField = (field: keyof Store) => {
+    const onChangeField = (field: keyof StoreDraft) => {
         return (event: React.ChangeEvent<HTMLInputElement>) => {
             const value = event.target.value;
             setState(state => ({ ...state, [field]: value }));
@@ -62,6 +62,10 @@ const StoreCreationPage: React.FC = () => {
                 return i18n.t("The account is empty");
             case "NO_REPOSITORY":
                 return i18n.t("The repository is empty");
+            case "INVALID_ACCOUNT":
+                return i18n.t("The account is not a valid GitHub account");
+            case "INVALID_REPOSITORY":
+                return i18n.t("The repository is not a valid GitHub repository name");
             case "BAD_CREDENTIALS":
                 return i18n.t("The token is invalid");
             case "NOT_FOUND":
@@ -75,7 +79,7 @@ const StoreCreationPage: React.FC = () => {
     const testConnection = useCallback(async () => {
         loading.show(true, i18n.t("Testing GitHub connection"));
 
-        const validation = await compositionRoot.store.validate(state as Store);
+        const validation = await compositionRoot.store.validate(state);
         validation.match({
             error: error => {
                 snackbar.error(validateError(error));
@@ -96,6 +100,8 @@ const StoreCreationPage: React.FC = () => {
                 case "NO_TOKEN":
                 case "NO_ACCOUNT":
                 case "NO_REPOSITORY":
+                case "INVALID_ACCOUNT":
+                case "INVALID_REPOSITORY":
                     return snackbar.error(validateError(error));
                 default: {
                     updateDialog({
@@ -107,7 +113,7 @@ const StoreCreationPage: React.FC = () => {
                             updateDialog(null);
                         },
                         onSave: async () => {
-                            await compositionRoot.store.update(state as Store, false);
+                            await compositionRoot.store.update(state, false);
                             updateDialog(null);
                             close();
                         },
@@ -118,7 +124,7 @@ const StoreCreationPage: React.FC = () => {
             }
         };
 
-        const validation = await compositionRoot.store.update(state as Store);
+        const validation = await compositionRoot.store.update(state);
         validation.match({
             error: error => handleError(error),
             success: close,

@@ -1,11 +1,11 @@
-import { generateUid } from "d2/uid";
 import { Either } from "../../common/entities/Either";
 import { UseCase } from "../../common/entities/UseCase";
 import { DynamicRepositoryFactory } from "../../common/factories/DynamicRepositoryFactory";
 import { Instance } from "../../instance/entities/Instance";
 import { GitHubError } from "../../packages/entities/Errors";
 import { GitHubRepository } from "../../packages/repositories/GitHubRepository";
-import { Store } from "../entities/Store";
+import { StoreData, StoreDraft } from "../entities/Store";
+import { buildStore } from "./buildStore";
 
 export class SaveStoreUseCase implements UseCase {
     constructor(
@@ -14,22 +14,31 @@ export class SaveStoreUseCase implements UseCase {
         private localInstance: Instance
     ) {}
 
-    public async execute(store: Store, validate = true): Promise<Either<GitHubError, Store>> {
+    public async execute(draft: StoreDraft, validate = true): Promise<Either<GitHubError, StoreData>> {
+        const built = buildStore(draft).value;
+        if (built.type === "error") return Either.error(built.error);
+        const store = built.data;
+
         if (validate) {
             const validation = await this.gitHubRepository.validateStore(store);
             if (validation.isError()) return Either.error(validation.value.error ?? "UNKNOWN");
         }
 
-        const currentStores = await this.repositoryFactory.storeRepository(this.localInstance).list();
+        const storeRepository = this.repositoryFactory.storeRepository(this.localInstance);
+        const currentStores = await storeRepository.list();
 
-        const isFirstStore = !store.id && currentStores.length === 0;
+        const isFirstStore = !draft.id && currentStores.length === 0;
+        const storeToSave = store.withDefault(isFirstStore || store.default);
 
-        await this.repositoryFactory.storeRepository(this.localInstance).save({
-            ...store,
-            id: store.id || generateUid(),
-            default: isFirstStore || store.default,
-        });
+        try {
+            await storeRepository.save(storeToSave);
+        } catch (error: any) {
+            // The token is stored before the store, so a failure here with a token means it could not be stored
+            if (!store.token) throw error;
+            console.error("Cannot store the token of the store", error);
+            return Either.error("TOKEN_STORAGE_ERROR");
+        }
 
-        return Either.success(store);
+        return Either.success(storeToSave.toData());
     }
 }

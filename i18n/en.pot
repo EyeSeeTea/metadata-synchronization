@@ -5,8 +5,8 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1)\n"
-"POT-Creation-Date: 2026-11-24T09:51:41.527Z\n"
-"PO-Revision-Date: 2026-11-24T09:51:41.538Z\n"
+"POT-Creation-Date: 2026-12-18T06:06:58.934Z\n"
+"PO-Revision-Date: 2026-12-18T06:06:58.934Z\n"
 
 msgid ""
 "THIS NEW RELEASE INCLUDES SHARING SETTINGS PER INSTANCES. FOR THIS VERSION "
@@ -1118,6 +1118,12 @@ msgstr "The account is empty"
 
 msgid "The repository is empty"
 msgstr "The repository is empty"
+
+msgid "The account is not a valid GitHub account"
+msgstr "The account is not a valid GitHub account"
+
+msgid "The repository is not a valid GitHub repository name"
+msgstr "The repository is not a valid GitHub repository name"
 
 msgid "The token is invalid"
 msgstr "The token is invalid"

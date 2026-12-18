@@ -1,6 +1,6 @@
 import _ from "lodash";
 import { StorageClient } from "../../domain/storage/repositories/StorageClient";
-import { Store } from "../../domain/stores/entities/Store";
+import { Store, StoreData } from "../../domain/stores/entities/Store";
 import { StoreRepository } from "../../domain/stores/repositories/StoreRepository";
 import { StorageClientFactory } from "../config/StorageClientFactory";
 import { RoutesD2Api } from "../routes/RoutesD2Api";
@@ -27,7 +27,7 @@ export class StoreD2ApiRepository implements StoreRepository {
     public async delete(id: string): Promise<boolean> {
         const storageClient = await this.getStorageClient();
 
-        const store = await storageClient.getObjectInCollection<Store>(Namespace.STORES, id);
+        const store = await storageClient.getObjectInCollection<StoreData>(Namespace.STORES, id);
         if (!store) return false;
 
         await this.routes.delete(id);
@@ -46,7 +46,7 @@ export class StoreD2ApiRepository implements StoreRepository {
         if (store.token) await this.saveRoute(store, store.token);
 
         const storageClient = await this.getStorageClient();
-        await storageClient.saveObjectInCollection(Namespace.STORES, _.omit(store, "token"));
+        await storageClient.saveObjectInCollection(Namespace.STORES, store.toData());
     }
 
     public async getDefault(): Promise<Store | undefined> {
@@ -56,7 +56,7 @@ export class StoreD2ApiRepository implements StoreRepository {
 
     public async setDefault(id: string): Promise<void> {
         const stores = await this.list();
-        const newStores = stores.map(store => ({ ...store, default: store.id === id }));
+        const newStores = stores.map(store => store.withDefault(store.id === id).toData());
 
         const storageClient = await this.getStorageClient();
         await storageClient.saveObject(Namespace.STORES, newStores);
@@ -72,8 +72,8 @@ export class StoreD2ApiRepository implements StoreRepository {
 
     private async listAll(): Promise<Store[]> {
         const storageClient = await this.getStorageClient();
-        const stores = await storageClient.listObjectsInCollection<Store>(Namespace.STORES);
-        return stores.map(store => _.omit(store, "token"));
+        const stores = await storageClient.listObjectsInCollection<StoreData>(Namespace.STORES);
+        return stores.map(store => Store.restore(store));
     }
 
     private getStorageClient(): Promise<StorageClient> {

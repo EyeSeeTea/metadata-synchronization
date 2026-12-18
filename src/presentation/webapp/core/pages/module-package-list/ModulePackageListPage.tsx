@@ -4,7 +4,7 @@ import React, { ReactNode, useCallback, useEffect, useMemo, useState } from "rea
 import { useHistory, useParams } from "react-router-dom";
 import { Instance } from "../../../../../domain/instance/entities/Instance";
 import { SynchronizationReport } from "../../../../../domain/reports/entities/SynchronizationReport";
-import { Store } from "../../../../../domain/stores/entities/Store";
+import { StoreData } from "../../../../../domain/stores/entities/Store";
 import i18n from "../../../../../utils/i18n";
 import { CreatePackageFromFileDialog } from "../../../../react/core/components/create-package-from-file-dialog/CreatePackageFromFileDialog";
 import {
@@ -19,7 +19,7 @@ import { useAppContext } from "../../../../react/core/contexts/AppContext";
 
 export interface ModulePackageListPageProps {
     remoteInstance?: Instance;
-    remoteStore?: Store;
+    remoteStore?: StoreData;
     onActionButtonClick?: (event: React.MouseEvent<unknown, MouseEvent>) => void;
     presentation: PresentationOption;
     externalComponents?: ReactNode;
@@ -34,7 +34,7 @@ export const ModulePackageListPage: React.FC = () => {
     const [syncReport, setSyncReport] = useState<SynchronizationReport>();
     const [openImportPackageDialog, setOpenImportPackageDialog] = useState(false);
     const [addPackageDialogOpen, setAddPackageDialogOpen] = useState(false);
-    const [selectedInstance, setSelectedInstance] = useState<Instance | Store>();
+    const [selectedInstance, setSelectedInstance] = useState<Instance | StoreData>();
     const [localInstance, setLocalInstance] = useState<Instance>();
     const [resetKey, setResetKey] = useState(Math.random);
     const [selectedPackagesId, setSelectedPackagesId] = useState<string[]>([]);

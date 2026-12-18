@@ -1,7 +1,7 @@
 import { Response, Server } from "miragejs";
 import { afterEach, describe, expect, it } from "vitest";
 import { Instance } from "../../../domain/instance/entities/Instance";
-import { Store } from "../../../domain/stores/entities/Store";
+import { Store, StoreData } from "../../../domain/stores/entities/Store";
 import { getD2APiFromInstance } from "../../../utils/d2-utils";
 import { startDhis } from "../../../utils/dhisServer";
 import { StorageClientFactory } from "../../config/StorageClientFactory";
@@ -11,8 +11,11 @@ import { buildGithubStoreRoute } from "../StoreRoute";
 
 const localInstance = Instance.build({ url: "http://origin.test", name: "Local", type: "local" });
 
-const store: Store = { id: "store01", account: "EyeSeeTea", repository: "metadata-store", default: false };
-const legacyStoreWithToken: Store = { ...store, token: "ghp_legacy" };
+const storeData: StoreData = { id: "store01", account: "EyeSeeTea", repository: "metadata-store", default: false };
+const store = Store.restore(storeData);
+const legacyStoreData: StoreData = { ...storeData, token: "ghp_legacy" };
+
+const withToken = (token: string) => Store.createExisting({ ...storeData, token }).getOrThrow();
 
 const sharedRoute = {
     ...buildGithubStoreRoute(store, "ghp_old"),
@@ -32,7 +35,7 @@ describe("StoreD2ApiRepository", () => {
 
     describe("reading", () => {
         it("returns the stores without the token stored by older versions", async () => {
-            const { repository } = givenAStoreRepository({ storedStores: [legacyStoreWithToken] });
+            const { repository } = givenAStoreRepository({ storedStores: [legacyStoreData] });
 
             expect(await repository.list()).toEqual([store]);
             expect(await repository.getById("store01")).toEqual(store);
@@ -43,7 +46,7 @@ describe("StoreD2ApiRepository", () => {
         it("does not persist the token in the data store", async () => {
             const { repository, writes } = givenAStoreRepository();
 
-            await repository.save(legacyStoreWithToken);
+            await repository.save(withToken("ghp_legacy"));
 
             expect(writes).toContain(`datastore save ${JSON.stringify(store)}`);
         });
@@ -51,7 +54,7 @@ describe("StoreD2ApiRepository", () => {
         it("creates a private route that carries the token, before saving the store", async () => {
             const { repository, writes, postedRoutes } = givenAStoreRepository();
 
-            await repository.save({ ...store, token: "ghp_new" });
+            await repository.save(withToken("ghp_new"));
 
             expect(writes).toEqual(["route POST store01", `datastore save ${JSON.stringify(store)}`]);
             expect(postedRoutes).toEqual([buildGithubStoreRoute(store, "ghp_new")]);
@@ -60,7 +63,7 @@ describe("StoreD2ApiRepository", () => {
         it("keeps the sharing of an existing route when the token is replaced", async () => {
             const { repository, writes, updatedRoutes } = givenAStoreRepository({ routes: [sharedRoute] });
 
-            await repository.save({ ...store, token: "ghp_new" });
+            await repository.save(withToken("ghp_new"));
 
             expect(writes[0]).toBe("route PUT store01");
             expect(updatedRoutes[0]).toMatchObject({
@@ -80,7 +83,7 @@ describe("StoreD2ApiRepository", () => {
         it("does not save the store when its route cannot be written", async () => {
             const { repository, writes } = givenAStoreRepository({ failingRouteWrites: true });
 
-            await expect(repository.save({ ...store, token: "ghp_new" })).rejects.toThrow();
+            await expect(repository.save(withToken("ghp_new"))).rejects.toThrow();
 
             expect(writes).toEqual(["route POST store01"]);
         });
@@ -88,20 +91,20 @@ describe("StoreD2ApiRepository", () => {
 
     describe("delete", () => {
         it("deletes the route before marking the store as deleted", async () => {
-            const { repository, writes } = givenAStoreRepository({ storedStores: [store], routes: [sharedRoute] });
+            const { repository, writes } = givenAStoreRepository({ storedStores: [storeData], routes: [sharedRoute] });
 
             const deleted = await repository.delete("store01");
 
             expect(deleted).toBe(true);
             expect(writes).toEqual([
                 "route DELETE store01",
-                `datastore save ${JSON.stringify({ ...store, deleted: true })}`,
+                `datastore save ${JSON.stringify({ ...storeData, deleted: true })}`,
             ]);
         });
 
         it("keeps the store when its route cannot be deleted", async () => {
             const { repository, writes } = givenAStoreRepository({
-                storedStores: [store],
+                storedStores: [storeData],
                 routes: [sharedRoute],
                 failingRouteWrites: true,
             });
@@ -119,8 +122,24 @@ describe("StoreD2ApiRepository", () => {
         });
     });
 
+    describe("setDefault", () => {
+        it("marks only that store as default and never saves a token", async () => {
+            const other: StoreData = { ...storeData, id: "store02", default: true, token: "ghp_legacy" };
+            const { repository, writes } = givenAStoreRepository({ storedStores: [storeData, other] });
+
+            await repository.setDefault("store01");
+
+            expect(writes).toEqual([
+                `datastore saveObject ${JSON.stringify([
+                    { ...storeData, default: true },
+                    { ...storeData, id: "store02", default: false },
+                ])}`,
+            ]);
+        });
+    });
+
     function givenAStoreRepository(
-        options: { storedStores?: Store[]; routes?: typeof sharedRoute[]; failingRouteWrites?: boolean } = {}
+        options: { storedStores?: StoreData[]; routes?: typeof sharedRoute[]; failingRouteWrites?: boolean } = {}
     ) {
         const { storedStores = [], routes = [], failingRouteWrites = false } = options;
         const writes: string[] = [];
@@ -154,7 +173,10 @@ describe("StoreD2ApiRepository", () => {
             getStorageClientPromise: async () => ({
                 listObjectsInCollection: async () => storedStores,
                 getObjectInCollection: async (_key: string, id: string) => storedStores.find(s => s.id === id),
-                saveObjectInCollection: async (_key: string, element: Store) => {
+                saveObject: async (_key: string, element: StoreData[]) => {
+                    writes.push(`datastore saveObject ${JSON.stringify(element)}`);
+                },
+                saveObjectInCollection: async (_key: string, element: StoreData) => {
                     writes.push(`datastore save ${JSON.stringify(element)}`);
                 },
             }),

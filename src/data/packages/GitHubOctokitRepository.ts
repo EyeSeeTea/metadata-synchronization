@@ -193,18 +193,29 @@ export class GitHubOctokitRepository implements GitHubRepository {
         }
     }
 
+    // A token comes from the form and is checked with a temporary route, so a wrong token never replaces
+    // the one saved. Without a token the saved route of the store is checked instead.
     public async validateStore(store: Store): Promise<Either<GitHubError, StorePermissions>> {
-        const { token, account, repository } = store;
-        if (!token?.trim()) return Either.error("NO_TOKEN");
-        if (!account?.trim()) return Either.error("NO_ACCOUNT");
-        if (!repository?.trim()) return Either.error("NO_REPOSITORY");
+        const { id, account, repository } = store;
+        const token = store.token?.trim();
 
-        // A temporary route, so a wrong token never replaces the one saved for the store
-        const tempRouteId = generateUid();
+        const hasSavedRoute = await this.hasRoute(token ? undefined : id);
+        if (hasSavedRoute === "ERROR") return Either.error("TOKEN_STORAGE_ERROR");
+        if (!token && !hasSavedRoute) return Either.error("NO_TOKEN");
+
+        const tempRouteId = token ? generateUid() : undefined;
 
         try {
-            await this.routes.upsert(buildGithubStoreRoute({ ...store, id: tempRouteId }, token));
-            const octokit = this.getOctoKit(tempRouteId);
+            if (token && tempRouteId) {
+                try {
+                    await this.routes.upsert(buildGithubStoreRoute({ ...store, id: tempRouteId }, token));
+                } catch (error: any) {
+                    console.error("Cannot create the route to validate the store", error);
+                    return Either.error("TOKEN_STORAGE_ERROR");
+                }
+            }
+
+            const octokit = this.getOctoKit(tempRouteId ?? id);
             const { data: user } = await octokit.users.getAuthenticated();
 
             const {
@@ -222,7 +233,22 @@ export class GitHubOctokitRepository implements GitHubRepository {
         } catch (error: any) {
             return Either.error(this.validateError(error));
         } finally {
-            await this.routes.delete(tempRouteId).catch(error => console.error("Cannot delete temporary route", error));
+            if (tempRouteId) {
+                await this.routes
+                    .delete(tempRouteId)
+                    .catch(error => console.error("Cannot delete temporary route", error));
+            }
+        }
+    }
+
+    private async hasRoute(id: Id | undefined): Promise<boolean | "ERROR"> {
+        if (!id) return false;
+
+        try {
+            return await this.routes.exists(id);
+        } catch (error: any) {
+            console.error("Cannot check the route of the store", error);
+            return "ERROR";
         }
     }
 
