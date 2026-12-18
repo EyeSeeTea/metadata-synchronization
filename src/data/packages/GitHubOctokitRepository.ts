@@ -196,26 +196,46 @@ export class GitHubOctokitRepository implements GitHubRepository {
     // A token comes from the form and is checked with a temporary route, so a wrong token never replaces
     // the one saved. Without a token the saved route of the store is checked instead.
     public async validateStore(store: Store): Promise<Either<GitHubError, StorePermissions>> {
-        const { id, account, repository } = store;
         const token = store.token?.trim();
 
-        const hasSavedRoute = await this.hasRoute(token ? undefined : id);
-        if (hasSavedRoute === "ERROR") return Either.error("TOKEN_STORAGE_ERROR");
-        if (!token && !hasSavedRoute) return Either.error("NO_TOKEN");
+        return token ? this.validateWithTemporaryRoute(store, token) : this.validateWithSavedRoute(store);
+    }
 
-        const tempRouteId = token ? generateUid() : undefined;
+    private async validateWithTemporaryRoute(
+        store: Store,
+        token: string
+    ): Promise<Either<GitHubError, StorePermissions>> {
+        const routeId = generateUid();
 
         try {
-            if (token && tempRouteId) {
-                try {
-                    await this.routes.upsert(buildGithubStoreRoute({ ...store, id: tempRouteId }, token));
-                } catch (error: any) {
-                    console.error("Cannot create the route to validate the store", error);
-                    return Either.error("TOKEN_STORAGE_ERROR");
-                }
-            }
+            await this.routes.upsert(buildGithubStoreRoute({ ...store, id: routeId }, token));
+            return await this.getPermissions(store, routeId);
+        } catch (error: any) {
+            console.error("Cannot create the route to validate the store", error);
+            return Either.error("TOKEN_STORAGE_ERROR");
+        } finally {
+            await this.routes.delete(routeId).catch(error => console.error("Cannot delete temporary route", error));
+        }
+    }
 
-            const octokit = this.getOctoKit(tempRouteId ?? id);
+    private async validateWithSavedRoute(store: Store): Promise<Either<GitHubError, StorePermissions>> {
+        try {
+            if (!(await this.routes.exists(store.id))) return Either.error("NO_TOKEN");
+        } catch (error: any) {
+            console.error("Cannot check the route of the store", error);
+            return Either.error("TOKEN_STORAGE_ERROR");
+        }
+
+        return this.getPermissions(store, store.id);
+    }
+
+    // Errors of GitHub are returned, never thrown
+    private async getPermissions(
+        { account, repository }: Store,
+        routeId: Id
+    ): Promise<Either<GitHubError, StorePermissions>> {
+        try {
+            const octokit = this.getOctoKit(routeId);
             const { data: user } = await octokit.users.getAuthenticated();
 
             const {
@@ -232,23 +252,6 @@ export class GitHubOctokitRepository implements GitHubRepository {
             });
         } catch (error: any) {
             return Either.error(this.validateError(error));
-        } finally {
-            if (tempRouteId) {
-                await this.routes
-                    .delete(tempRouteId)
-                    .catch(error => console.error("Cannot delete temporary route", error));
-            }
-        }
-    }
-
-    private async hasRoute(id: Id | undefined): Promise<boolean | "ERROR"> {
-        if (!id) return false;
-
-        try {
-            return await this.routes.exists(id);
-        } catch (error: any) {
-            console.error("Cannot check the route of the store", error);
-            return "ERROR";
         }
     }
 
