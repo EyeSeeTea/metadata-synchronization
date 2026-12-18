@@ -112,13 +112,10 @@ export class GitHubOctokitRepository implements GitHubRepository {
 
             return Either.success(undefined);
         } catch (error: any) {
-            switch (error.message) {
-                // GitHub API returns 404 if user does not have write permissions
-                case "Not Found":
-                    return Either.error("WRITE_PERMISSIONS");
-                default:
-                    return Either.error(this.validateError(error));
-            }
+            const reason = this.validateError(error);
+
+            // GitHub API returns 404 if user does not have write permissions
+            return Either.error(reason === "NOT_FOUND" ? "WRITE_PERMISSIONS" : reason);
         }
     }
 
@@ -285,14 +282,15 @@ export class GitHubOctokitRepository implements GitHubRepository {
         }
     }
 
-    private validateError(error: Error): GitHubError {
+    // The status is compared because Octokit appends the url of the documentation to the message
+    private validateError(error: Error & { status?: number }): GitHubError {
         const complexError = this.validateComplexErrors(error);
         if (complexError) return complexError;
 
-        switch (error.message) {
-            case "Not Found":
+        switch (error.status) {
+            case 404:
                 return "NOT_FOUND";
-            case "Bad credentials":
+            case 401:
                 return "BAD_CREDENTIALS";
             default:
                 console.error("Unknown error", error);
