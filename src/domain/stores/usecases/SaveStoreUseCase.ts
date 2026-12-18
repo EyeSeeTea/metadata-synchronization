@@ -2,10 +2,9 @@ import { Either } from "../../common/entities/Either";
 import { UseCase } from "../../common/entities/UseCase";
 import { DynamicRepositoryFactory } from "../../common/factories/DynamicRepositoryFactory";
 import { Instance } from "../../instance/entities/Instance";
-import { GitHubError } from "../../packages/entities/Errors";
 import { GitHubRepository } from "../../packages/repositories/GitHubRepository";
-import { StoreData, StoreDraft } from "../entities/Store";
-import { buildStore } from "./buildStore";
+import { Store, StoreData, StoreDraft } from "../entities/Store";
+import { StoreError } from "../entities/StoreError";
 
 export class SaveStoreUseCase implements UseCase {
     constructor(
@@ -14,8 +13,8 @@ export class SaveStoreUseCase implements UseCase {
         private localInstance: Instance
     ) {}
 
-    public async execute(draft: StoreDraft, validate = true): Promise<Either<GitHubError, StoreData>> {
-        const built = buildStore(draft).value;
+    public async execute(draft: StoreDraft, validate = true): Promise<Either<StoreError, StoreData>> {
+        const built = (draft.id ? Store.createExisting({ ...draft, id: draft.id }) : Store.createNew(draft)).value;
         if (built.type === "error") return Either.error(built.error);
         const store = built.data;
 

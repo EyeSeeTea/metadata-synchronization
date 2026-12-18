@@ -5,8 +5,8 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1)\n"
-"POT-Creation-Date: 2026-12-18T06:06:58.934Z\n"
-"PO-Revision-Date: 2026-12-18T06:06:58.934Z\n"
+"POT-Creation-Date: 2026-12-18T06:26:35.698Z\n"
+"PO-Revision-Date: 2026-12-18T06:26:35.699Z\n"
 
 msgid ""
 "THIS NEW RELEASE INCLUDES SHARING SETTINGS PER INSTANCES. FOR THIS VERSION "
@@ -1110,26 +1110,47 @@ msgstr "Custodians for {{name}}"
 msgid "Scheduler"
 msgstr "Scheduler"
 
+msgid "Test Connection"
+msgstr "Test Connection"
+
+msgid "- Create a repository at https://github.com/new"
+msgstr "- Create a repository at https://github.com/new"
+
+msgid "- Create a personal access token at https://github.com/settings/tokens/new"
+msgstr "- Create a personal access token at https://github.com/settings/tokens/new"
+
+msgid "Create a personal access token on GitHub"
+msgstr "Create a personal access token on GitHub"
+
+msgid "New store"
+msgstr "New store"
+
+msgid "GitHub account or organisation (*)"
+msgstr "GitHub account or organisation (*)"
+
+msgid "GitHub repository (*)"
+msgstr "GitHub repository (*)"
+
+msgid "GitHub personal access token"
+msgstr "GitHub personal access token"
+
+msgid "GitHub personal access token (*)"
+msgstr "GitHub personal access token (*)"
+
+msgid "Leave empty to keep the current token"
+msgstr "Leave empty to keep the current token"
+
 msgid "The token is empty"
 msgstr "The token is empty"
-
-msgid "The account is empty"
-msgstr "The account is empty"
-
-msgid "The repository is empty"
-msgstr "The repository is empty"
-
-msgid "The account is not a valid GitHub account"
-msgstr "The account is not a valid GitHub account"
-
-msgid "The repository is not a valid GitHub repository name"
-msgstr "The repository is not a valid GitHub repository name"
 
 msgid "The token is invalid"
 msgstr "The token is invalid"
 
 msgid "Repository not found"
 msgstr "Repository not found"
+
+msgid "The token could not be stored or checked. Please check your permissions"
+msgstr "The token could not be stored or checked. Please check your permissions"
 
 msgid "Testing GitHub connection"
 msgstr "Testing GitHub connection"
@@ -1146,30 +1167,6 @@ msgid ""
 msgstr ""
 "There are issues with the connection details you provided.\n"
 "Do you want to proceed?"
-
-msgid "GitHub account or organisation (*)"
-msgstr "GitHub account or organisation (*)"
-
-msgid "GitHub repository (*)"
-msgstr "GitHub repository (*)"
-
-msgid "GitHub personal access token (*)"
-msgstr "GitHub personal access token (*)"
-
-msgid "Test Connection"
-msgstr "Test Connection"
-
-msgid "- Create a repository at https://github.com/new"
-msgstr "- Create a repository at https://github.com/new"
-
-msgid "- Create a personal access token at https://github.com/settings/tokens/new"
-msgstr "- Create a personal access token at https://github.com/settings/tokens/new"
-
-msgid "Create a personal access token on GitHub"
-msgstr "Create a personal access token on GitHub"
-
-msgid "New store"
-msgstr "New store"
 
 msgid "Synchronize"
 msgstr "Synchronize"
@@ -2325,9 +2322,6 @@ msgstr "Account"
 
 msgid "Repository"
 msgstr "Repository"
-
-msgid "Token"
-msgstr "Token"
 
 msgid "Set as default"
 msgstr "Set as default"

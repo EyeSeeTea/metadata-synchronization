@@ -21,7 +21,7 @@ describe("SaveStoreUseCase", () => {
 
             const result = await useCase.execute({ ...newStore, token: "  " });
 
-            expect(result.value.error).toBe("NO_TOKEN");
+            expect(result.value.error).toEqual([expect.objectContaining({ property: "token" })]);
             expect(savedStores).toEqual([]);
         });
 

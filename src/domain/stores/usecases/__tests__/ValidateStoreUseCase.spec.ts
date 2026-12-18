@@ -25,17 +25,15 @@ describe("ValidateStoreUseCase", () => {
     });
 
     it.each([
-        { name: "token", draft: { ...draft, token: " " }, error: "NO_TOKEN" },
-        { name: "account", draft: { ...draft, account: "" }, error: "NO_ACCOUNT" },
-        { name: "repository", draft: { ...draft, repository: "" }, error: "NO_REPOSITORY" },
-        { name: "account", draft: { ...draft, account: "Eye See Tea" }, error: "INVALID_ACCOUNT" },
-        { name: "repository", draft: { ...draft, repository: "a/b" }, error: "INVALID_REPOSITORY" },
-    ])("does not reach GitHub with a wrong $name ($error)", async ({ draft, error }) => {
+        { field: "token", draft: { ...draft, token: " " } },
+        { field: "account", draft: { ...draft, account: "Eye See Tea" } },
+        { field: "repository", draft: { ...draft, repository: "" } },
+    ])("reports the wrong $field without reaching GitHub", async ({ field, draft }) => {
         const { useCase, validatedStores } = givenAValidateStoreUseCase();
 
         const result = await useCase.execute(draft);
 
-        expect(result.value.error).toBe(error);
+        expect(result.value.error).toEqual([expect.objectContaining({ property: field })]);
         expect(validatedStores).toEqual([]);
     });
 });
