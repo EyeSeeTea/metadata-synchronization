@@ -101,12 +101,64 @@ describe("migration 17: stores as routes", () => {
         expect(storage.keys).toEqual([]);
     });
 
+    it("removes the token from the origin of the saved reports and keeps the rest", async () => {
+        const storage = givenStorage([{ ...store, token: fakeToken }], {
+            "history-report1": [resultWithOrigin({ ...store, token: fakeToken })],
+        });
+        givenADhis([]);
+
+        await runMigration(storage);
+
+        expect(await storage.get("history-report1")).toEqual([resultWithOrigin(store)]);
+    });
+
+    it("leaves the reports without a token as they are", async () => {
+        const instanceOrigin = { id: "instance1", name: "Instance" };
+        const withoutOrigin = { status: "SUCCESS", instance: { id: "instance2", name: "Instance 2" } };
+        const reports = {
+            "history-report1": [resultWithOrigin(instanceOrigin), withoutOrigin],
+            "history-report2": [resultWithOrigin(store)],
+        };
+        const storage = givenStorage([store], reports);
+        givenADhis([]);
+
+        await runMigration(storage);
+
+        expect(await storage.get("history-report1")).toEqual(reports["history-report1"]);
+        expect(await storage.get("history-report2")).toEqual(reports["history-report2"]);
+    });
+
+    it("cleans the reports even when the stores no longer have a token", async () => {
+        const storage = givenStorage([store], {
+            "history-report1": [resultWithOrigin({ ...store, token: fakeToken })],
+        });
+        givenADhis([]);
+
+        await runMigration(storage);
+
+        expect(await storage.get("history-report1")).toEqual([resultWithOrigin(store)]);
+    });
+
+    it("keeps the reports untouched when a route cannot be written", async () => {
+        const reports = { "history-report1": [resultWithOrigin({ ...store, token: fakeToken })] };
+        const storage = givenStorage([{ ...store, token: fakeToken }], reports);
+        givenADhis([], { failingRouteId: "store1" });
+
+        await expect(runMigration(storage)).rejects.toThrow();
+
+        expect(await storage.get("history-report1")).toEqual(reports["history-report1"]);
+    });
+
+    function resultWithOrigin(origin: object): object {
+        return { status: "SUCCESS", instance: { id: "instance1", name: "Instance" }, origin };
+    }
+
     function runMigration(storage: InMemoryAppStorage): Promise<void> {
         return migrate(storage, () => {}, { localInstance });
     }
 
-    function givenStorage(stores: StoreData[]): InMemoryAppStorage {
-        return new InMemoryAppStorage({ [Namespace.STORES]: stores });
+    function givenStorage(stores: StoreData[], otherKeys: Record<string, object> = {}): InMemoryAppStorage {
+        return new InMemoryAppStorage({ [Namespace.STORES]: stores, ...otherKeys });
     }
 
     async function storedStores(storage: InMemoryAppStorage): Promise<StoreData[] | undefined> {
