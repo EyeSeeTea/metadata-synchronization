@@ -5,7 +5,8 @@ export const GITHUB_API_URL = "https://api.github.com";
 
 // Private by default: anyone who can read a Route can run it, and this one writes to GitHub
 export function buildGithubStoreRoute(store: Pick<Store, "id" | "account" | "repository">, token: string): D2Route {
-    const name = `GitHub store ${store.account}/${store.repository}`;
+    // DHIS2 rejects repeated route names, and a temporary route or another store can point to the same repository
+    const name = `GitHub store ${store.account}/${store.repository} (${store.id})`;
 
     return {
         auth: { type: "api-headers", headers: { Authorization: `Bearer ${token}` } },

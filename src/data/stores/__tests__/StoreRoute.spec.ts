@@ -14,10 +14,18 @@ describe("buildGithubStoreRoute", () => {
         expect(route).toMatchObject({
             id: "store01",
             code: "github-store-store01",
-            name: "GitHub store EyeSeeTea/metadata-store",
+            name: "GitHub store EyeSeeTea/metadata-store (store01)",
             url: "https://api.github.com/**",
             disabled: false,
         });
+    });
+
+    // DHIS2 rejects two routes with the same name, and several routes can point to the same repository
+    it("gives a different name to the routes of the same repository", () => {
+        const route = buildGithubStoreRoute(store, "ghp_token");
+        const otherRoute = buildGithubStoreRoute({ ...store, id: "store02" }, "ghp_token");
+
+        expect(otherRoute.name).not.toBe(route.name);
     });
 
     it("sends the token as a bearer authorization header", () => {
