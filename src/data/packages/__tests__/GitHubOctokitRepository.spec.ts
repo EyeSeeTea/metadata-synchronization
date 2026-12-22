@@ -14,6 +14,11 @@ const token = "ghp_secret";
 const withToken = (token: string) => Store.createExisting({ ...storeData, token }).getOrThrow();
 
 const branch = { name: "main", commit: { sha: "abc", url: "" }, protected: false };
+const contentsUrl = "http://origin.test/api/routes/store01/run/repos/EyeSeeTea/metadata-store/contents";
+
+const fileRequestUrls = (requests: { url: string }[]) =>
+    requests.map(({ url }) => url).filter(url => url.includes("/contents/"));
+const withoutQuery = (url: string) => url.split("?")[0];
 
 type GitHubFailure = { status: number; message: string };
 const badCredentials: GitHubFailure = { status: 401, message: "Bad credentials" };
@@ -48,6 +53,25 @@ describe("GitHubOctokitRepository", () => {
             expect(runRequests).toEqual([
                 { routeId: "store01", path: "repos/EyeSeeTea/metadata-store/git/blobs/abc", authorization: undefined },
             ]);
+        });
+
+        // DHIS2 answers 400 to an encoded slash in the path of a route
+        it("keeps the slashes of a file path, without encoding them", async () => {
+            const { repository, requests } = givenAGitHubRepository();
+
+            await repository.writeFile(store, "main", "module/package.json", "{}");
+
+            const fileUrl = `${contentsUrl}/module/package.json`;
+            // The file is read to get its sha and then written
+            expect(fileRequestUrls(requests).map(withoutQuery)).toEqual([fileUrl, fileUrl]);
+        });
+
+        it("leaves the slashes of a branch encoded in the query", async () => {
+            const { repository, requests } = givenAGitHubRepository();
+
+            await repository.readFile(store, "department/one", "package.json");
+
+            expect(fileRequestUrls(requests)).toEqual([`${contentsUrl}/package.json?ref=department%2Fone`]);
         });
 
         it("does not fail for a store that comes without token", async () => {

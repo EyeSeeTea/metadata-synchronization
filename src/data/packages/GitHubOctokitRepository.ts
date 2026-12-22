@@ -15,6 +15,13 @@ import { getD2APiFromInstance, getRouteRunUrl, removeTrailingSlash } from "../..
 import { RoutesD2Api } from "../routes/RoutesD2Api";
 import { buildGithubStoreRoute, GITHUB_API_URL } from "../stores/StoreRoute";
 
+// Octokit encodes the slashes of a file path, and DHIS2 answers 400 to an encoded slash. The query is left as it is.
+function fetchWithPlainSlashes(url: string, options?: RequestInit) {
+    const urlWithPlainPath = url.replace(/^[^?]*/, path => path.replace(/%2F/gi, "/"));
+
+    return fetch(urlWithPlainPath, options);
+}
+
 /**
  * Every request goes through the DHIS2 Route of the store, which holds the GitHub token.
  * The token of a store is only read to validate it before saving.
@@ -263,7 +270,10 @@ export class GitHubOctokitRepository implements GitHubRepository {
 
     @cache()
     private getOctoKit(routeId: Id): Octokit {
-        const octokit = new Octokit({ baseUrl: removeTrailingSlash(getRouteRunUrl(this.localInstance, routeId)) });
+        const octokit = new Octokit({
+            baseUrl: removeTrailingSlash(getRouteRunUrl(this.localInstance, routeId)),
+            request: { fetch: fetchWithPlainSlashes },
+        });
 
         // Only the credentials of the local instance (development): the GitHub token never gets here
         const { auth } = this.localInstance;
