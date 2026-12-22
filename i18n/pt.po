@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: i18next-conv\n"
-"POT-Creation-Date: 2026-11-24T09:51:41.527Z\n"
+"POT-Creation-Date: 2026-12-21T08:52:23.692Z\n"
 "PO-Revision-Date: 2020-07-10T06:53:30.625Z\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -1083,44 +1083,6 @@ msgstr ""
 msgid "Scheduler"
 msgstr ""
 
-msgid "The token is empty"
-msgstr ""
-
-msgid "The account is empty"
-msgstr ""
-
-msgid "The repository is empty"
-msgstr ""
-
-msgid "The token is invalid"
-msgstr ""
-
-msgid "Repository not found"
-msgstr ""
-
-msgid "Testing GitHub connection"
-msgstr ""
-
-msgid "Connected successfully"
-msgstr ""
-
-msgid "Saving store connection"
-msgstr ""
-
-msgid ""
-"There are issues with the connection details you provided.\n"
-"Do you want to proceed?"
-msgstr ""
-
-msgid "GitHub account or organisation (*)"
-msgstr ""
-
-msgid "GitHub repository (*)"
-msgstr ""
-
-msgid "GitHub personal access token (*)"
-msgstr ""
-
 msgid "Test Connection"
 msgstr ""
 
@@ -1135,6 +1097,48 @@ msgid "Create a personal access token on GitHub"
 msgstr ""
 
 msgid "New store"
+msgstr ""
+
+msgid "GitHub account or organisation (*)"
+msgstr ""
+
+msgid "GitHub repository (*)"
+msgstr ""
+
+msgid "GitHub personal access token"
+msgstr "GitHub personal access token"
+
+msgid "GitHub personal access token (*)"
+msgstr ""
+
+msgid "Leave empty to keep the current token"
+msgstr "Leave empty to keep the current token"
+
+msgid "The token is empty"
+msgstr ""
+
+msgid "The token is invalid"
+msgstr ""
+
+msgid "Repository not found"
+msgstr ""
+
+msgid "The token could not be stored or checked. Please check your permissions"
+msgstr ""
+"The token could not be stored or checked. Please check your permissions"
+
+msgid "Testing GitHub connection"
+msgstr ""
+
+msgid "Connected successfully"
+msgstr ""
+
+msgid "Saving store connection"
+msgstr ""
+
+msgid ""
+"There are issues with the connection details you provided.\n"
+"Do you want to proceed?"
 msgstr ""
 
 msgid "Synchronize"
@@ -2212,9 +2216,6 @@ msgid "Account"
 msgstr ""
 
 msgid "Repository"
-msgstr ""
-
-msgid "Token"
 msgstr ""
 
 msgid "Set as default"
