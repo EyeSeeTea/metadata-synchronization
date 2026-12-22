@@ -3,7 +3,7 @@ import _ from "lodash";
 import { PartialBy } from "../../../types/utils";
 import { SynchronizationType } from "../../synchronization/entities/SynchronizationType";
 import { SynchronizationResult } from "./SynchronizationResult";
-import { Store } from "../../stores/entities/Store";
+import { isStoreSource } from "../../stores/entities/Store";
 import { PublicInstance } from "../../instance/entities/Instance";
 
 export class SynchronizationReport implements SynchronizationReportData {
@@ -94,8 +94,8 @@ export class SynchronizationReport implements SynchronizationReportData {
     public getResultsForSave(): SynchronizationResult[] {
         return (this.results || []).map(({ payload: _payload, instance, origin, ...rest }) => {
             const originValue =
-                origin && (origin as Store).token
-                    ? origin
+                origin && isStoreSource(origin)
+                    ? _.omit(origin, "token")
                     : origin && (origin as PublicInstance).name
                     ? { id: origin.id, name: (origin as PublicInstance).name }
                     : undefined;

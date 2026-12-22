@@ -20,6 +20,7 @@ export function getMigrationTasks(): MigrationTasks<MigrationParams> {
         [14, import("./14.metadata-include-objects-and-references")],
         [15, import("./15.sharing-settings-users-org-units-include-objects-and-references")],
         [16, import("./16.instances-as-routes")],
+        [17, import("./17.stores-as-routes")],
     ];
 }
 

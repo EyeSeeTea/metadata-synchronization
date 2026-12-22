@@ -5,7 +5,7 @@ import _ from "lodash";
 import React, { useEffect, useState } from "react";
 import { Instance } from "../../../../../domain/instance/entities/Instance";
 import { MetadataPackageDiff, ModelDiff } from "../../../../../domain/packages/entities/MetadataPackageDiff";
-import { Store } from "../../../../../domain/stores/entities/Store";
+import { StoreData } from "../../../../../domain/stores/entities/Store";
 import i18n from "../../../../../utils/i18n";
 import { useAppContext } from "../../contexts/AppContext";
 import SyncSummary from "../sync-summary/SyncSummary";
@@ -14,7 +14,7 @@ import { getChange, getTitle, usePackageImporter } from "./utils";
 export interface PackagesDiffDialogProps {
     onClose(): void;
     remoteInstance?: Instance;
-    remoteStore?: Store;
+    remoteStore?: StoreData;
     packages: DiffPackages;
 }
 

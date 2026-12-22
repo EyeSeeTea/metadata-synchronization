@@ -36,10 +36,12 @@ export interface D2ObjectSharing {
 }
 
 type RouteAuth = {
-    type: "http-basic" | "api-token";
+    type: "http-basic" | "api-token" | "api-headers";
     username?: string;
     password?: string;
     token?: string;
+    // Only for "api-headers". Write-only: DHIS2 never returns them on GET.
+    headers?: Record<string, string>;
 };
 
 // DHIS2 defaults to 5 seconds, which is too short for large metadata searches.

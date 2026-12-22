@@ -1,6 +1,14 @@
-export interface Store {
-    id: string;
-    token: string;
+import { generateUid } from "d2/uid";
+import _ from "lodash";
+import i18n from "../../../utils/i18n";
+import { Either } from "../../common/entities/Either";
+import { Id } from "../../common/entities/Schemas";
+import { Struct } from "../../common/entities/Struct";
+import { ModelValidation, validateModel, ValidationError } from "../../common/entities/Validations";
+
+export interface StoreData {
+    id: Id;
+    token?: string;
     account: string;
     repository: string;
     branch?: string;
@@ -8,3 +16,92 @@ export interface Store {
     default: boolean;
     deleted?: boolean;
 }
+
+// What a form can hold while it is being filled: it may not be a valid store yet
+export type StoreDraft = Omit<StoreData, "id" | "deleted"> & { id?: Id };
+
+const connectionValidations: ModelValidation[] = [
+    { property: "account", alias: "GitHub account", validation: "hasText" },
+    { property: "repository", alias: "GitHub repository", validation: "hasText" },
+];
+
+const tokenValidation: ModelValidation = { property: "token", alias: "GitHub token", validation: "hasText" };
+
+// The name rules of GitHub. "_" is accepted in accounts for the ones managed by an enterprise
+const connectionFormats = [
+    { property: "account", alias: "GitHub account", pattern: /^[A-Za-z0-9_-]{1,39}$/ },
+    { property: "repository", alias: "GitHub repository", pattern: /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/ },
+] as const;
+
+/**
+ * A store is a GitHub repository where packages are published. It cannot be built without its account
+ * and repository, and a new one cannot exist without a token. The token is only an input: a store that
+ * is read back never carries it.
+ */
+export class Store extends Struct<StoreData>() {
+    private constructor(data: StoreData) {
+        super(data);
+    }
+
+    static createNew(draft: Omit<StoreDraft, "id">): Either<ValidationError[], Store> {
+        return Store.build({ ...draft, id: generateUid() }, [tokenValidation, ...connectionValidations]);
+    }
+
+    // An empty token means keeping the one already saved for the store
+    static createExisting(draft: StoreDraft & { id: Id }): Either<ValidationError[], Store> {
+        return Store.build(draft, connectionValidations);
+    }
+
+    // Rebuilds a store that was already saved, so its data is trusted and its token never comes back
+    static restore(data: StoreData): Store {
+        return new Store(_.omit(data, "token"));
+    }
+
+    // GitHub does not distinguish between upper and lower case in accounts and repositories
+    hasSameRepository(other: Store): boolean {
+        const key = ({ account, repository }: Store) => `${account}/${repository}`.toLowerCase();
+
+        return key(this) === key(other);
+    }
+
+    withDefault(isDefault: boolean): Store {
+        return this._update({ default: isDefault });
+    }
+
+    // What leaves the domain or gets persisted: plain data that never carries the token
+    toData(): StoreData {
+        return _.omit(this._getAttributes(), "token");
+    }
+
+    private static build(
+        draft: StoreDraft & { id: Id },
+        validations: ModelValidation[]
+    ): Either<ValidationError[], Store> {
+        const data = _.omitBy(
+            {
+                ...draft,
+                account: draft.account.trim(),
+                repository: draft.repository.trim(),
+                token: draft.token?.trim() || undefined,
+            },
+            _.isUndefined
+        ) as unknown as StoreData;
+        const errors = [...validateModel(data, validations), ...Store.validateFormats(data)];
+
+        return errors.length > 0 ? Either.error(errors) : Either.success(new Store(data));
+    }
+
+    // A blank value is already reported as such, so it has no format to check
+    private static validateFormats(data: StoreData): ValidationError[] {
+        return connectionFormats
+            .filter(({ property, pattern }) => data[property] !== "" && !pattern.test(data[property]))
+            .map(({ property, alias }) => ({
+                property,
+                description: i18n.t("Field {{field}} is not valid", { field: alias }),
+                error: "invalid_format",
+            }));
+    }
+}
+
+// Only stores have an account, instances and named references do not
+export const isStoreSource = (source: object): source is StoreData => "account" in source;

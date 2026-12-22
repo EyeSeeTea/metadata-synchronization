@@ -1,14 +1,14 @@
-import { Button, Paper, TextField } from "@material-ui/core";
+import { Button, Paper } from "@material-ui/core";
 import { makeStyles } from "@material-ui/styles";
-import { ConfirmationDialog, ConfirmationDialogProps, useLoading, useSnackbar } from "@eyeseetea/d2-ui-components";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ConfirmationDialog, useSnackbar } from "@eyeseetea/d2-ui-components";
+import React, { useCallback, useEffect, useMemo } from "react";
 import Linkify from "react-linkify";
 import { useHistory, useParams } from "react-router-dom";
-import { GitHubError } from "../../../../../domain/packages/entities/Errors";
-import { Store } from "../../../../../domain/stores/entities/Store";
 import i18n from "../../../../../utils/i18n";
 import { useAppContext } from "../../../../react/core/contexts/AppContext";
 import PageHeader from "../../../../react/core/components/page-header/PageHeader";
+import StoreFields from "../../../../react/core/components/store-creation/StoreFields";
+import { useStoreForm } from "../../../../react/core/components/store-creation/useStoreForm";
 import helpStoreGithub from "../../../../assets/img/help-store-github.png";
 
 const StoreCreationPage: React.FC = () => {
@@ -16,116 +16,28 @@ const StoreCreationPage: React.FC = () => {
     const history = useHistory();
     const classes = useStyles();
     const snackbar = useSnackbar();
-    const loading = useLoading();
 
     const { id, action } = useParams<{ id: string; action: "edit" | "new" }>();
 
-    const [state, setState] = useState<Store>({
-        id: "",
-        token: "",
-        account: "",
-        repository: "",
-        default: false,
-    });
-    const [dialogProps, updateDialog] = useState<ConfirmationDialogProps | null>(null);
+    const close = useCallback(() => {
+        history.push("/dashboard");
+    }, [history]);
 
-    const isEdit = action === "edit" && (!!module || !!id);
+    const { draft, loadStore, fieldErrors, changeField, confirmation, testConnection, save } = useStoreForm(close);
+
+    const isEdit = action === "edit" && !!id;
     const title = !isEdit ? i18n.t(`New store`) : i18n.t(`Edit store`);
 
     useEffect(() => {
         if (id)
             compositionRoot.store.get(id).then(store => {
                 if (store) {
-                    setState(store);
+                    loadStore(store);
                 } else {
                     snackbar.error(i18n.t("Store not found: " + id));
                 }
             });
-    }, [compositionRoot, id, snackbar]);
-
-    const onChangeField = (field: keyof Store) => {
-        return (event: React.ChangeEvent<HTMLInputElement>) => {
-            const value = event.target.value;
-            setState(state => ({ ...state, [field]: value }));
-        };
-    };
-
-    const close = useCallback(() => {
-        history.push("/dashboard");
-    }, [history]);
-
-    const validateError = useCallback((error?: GitHubError): string => {
-        switch (error) {
-            case "NO_TOKEN":
-                return i18n.t("The token is empty");
-            case "NO_ACCOUNT":
-                return i18n.t("The account is empty");
-            case "NO_REPOSITORY":
-                return i18n.t("The repository is empty");
-            case "BAD_CREDENTIALS":
-                return i18n.t("The token is invalid");
-            case "NOT_FOUND":
-                return i18n.t("Repository not found");
-            case "UNKNOWN":
-            default:
-                return i18n.t("Unknown error");
-        }
-    }, []);
-
-    const testConnection = useCallback(async () => {
-        loading.show(true, i18n.t("Testing GitHub connection"));
-
-        const validation = await compositionRoot.store.validate(state as Store);
-        validation.match({
-            error: error => {
-                snackbar.error(validateError(error));
-            },
-            success: () => {
-                snackbar.success(i18n.t("Connected successfully"));
-            },
-        });
-
-        loading.reset();
-    }, [compositionRoot, state, validateError, snackbar, loading]);
-
-    const save = useCallback(async () => {
-        loading.show(true, i18n.t("Saving store connection"));
-
-        const handleError = (error: GitHubError) => {
-            switch (error) {
-                case "NO_TOKEN":
-                case "NO_ACCOUNT":
-                case "NO_REPOSITORY":
-                    return snackbar.error(validateError(error));
-                default: {
-                    updateDialog({
-                        title: validateError(error),
-                        description: i18n.t(
-                            "There are issues with the connection details you provided.\nDo you want to proceed?"
-                        ),
-                        onCancel: () => {
-                            updateDialog(null);
-                        },
-                        onSave: async () => {
-                            await compositionRoot.store.update(state as Store, false);
-                            updateDialog(null);
-                            close();
-                        },
-                        cancelText: i18n.t("Cancel"),
-                        saveText: i18n.t("Proceed"),
-                    });
-                }
-            }
-        };
-
-        const validation = await compositionRoot.store.update(state as Store);
-        validation.match({
-            error: error => handleError(error),
-            success: close,
-        });
-
-        loading.reset();
-    }, [compositionRoot, state, validateError, close, loading, snackbar]);
+    }, [compositionRoot, id, snackbar, loadStore]);
 
     const helpContainer = useMemo(
         () => (
@@ -160,34 +72,12 @@ const StoreCreationPage: React.FC = () => {
 
     return (
         <React.Fragment>
-            {dialogProps && <ConfirmationDialog isOpen={true} maxWidth={"xl"} {...dialogProps} />}
+            {confirmation && <ConfirmationDialog isOpen={true} maxWidth={"xl"} {...confirmation} />}
 
             <PageHeader title={title} onBackClick={close} help={helpContainer} helpSize={"lg"} />
 
             <Paper className={classes.paper}>
-                <TextField
-                    className={classes.row}
-                    fullWidth={true}
-                    label={i18n.t("GitHub account or organisation (*)")}
-                    value={state.account ?? ""}
-                    onChange={onChangeField("account")}
-                />
-
-                <TextField
-                    className={classes.row}
-                    fullWidth={true}
-                    label={i18n.t("GitHub repository (*)")}
-                    value={state.repository ?? ""}
-                    onChange={onChangeField("repository")}
-                />
-
-                <TextField
-                    className={classes.row}
-                    fullWidth={true}
-                    label={i18n.t("GitHub personal access token (*)")}
-                    value={state.token ?? ""}
-                    onChange={onChangeField("token")}
-                />
+                <StoreFields store={draft} errors={fieldErrors} onChange={changeField} />
 
                 <div className={classes.buttonContainer}>
                     <div>
@@ -214,9 +104,6 @@ const useStyles = makeStyles({
         paddingTop: 35,
         paddingLeft: 45,
         paddingRight: 45,
-    },
-    row: {
-        marginBottom: 25,
     },
     buttonContainer: {
         display: "flex",

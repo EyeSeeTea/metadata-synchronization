@@ -7,7 +7,7 @@ import { ShareableEntity } from "../../common/entities/ShareableEntity";
 import { SharingSetting } from "../../common/entities/SharingSetting";
 import { ModelValidation, validateModel, ValidationError } from "../../common/entities/Validations";
 
-export type PublicInstance = Omit<InstanceData, "password">;
+export type PublicInstance = Omit<InstanceData, "password" | "token">;
 export type InstanceType = "local" | "dhis" | "aggregated-data-exchange";
 
 export const exchangeTargetTypes = ["external", "internal"] as const;
@@ -135,7 +135,7 @@ export class Instance extends ShareableEntity<InstanceData> {
     }
 
     public toPublicObject(): PublicInstance {
-        return _(this.data).omit(["password"]).cloneDeep();
+        return _(this.data).omit(["password", "token"]).cloneDeep();
     }
 
     public validate(filter?: string[]): ValidationError[] {

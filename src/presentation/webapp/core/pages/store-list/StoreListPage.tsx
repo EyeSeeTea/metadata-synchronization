@@ -12,10 +12,10 @@ import {
 } from "@eyeseetea/d2-ui-components";
 import React, { useEffect, useState } from "react";
 import { useHistory } from "react-router-dom";
-import { GitHubError } from "../../../../../domain/packages/entities/Errors";
-import { Store } from "../../../../../domain/stores/entities/Store";
+import { StoreData } from "../../../../../domain/stores/entities/Store";
 import i18n from "../../../../../utils/i18n";
 import PageHeader from "../../../../react/core/components/page-header/PageHeader";
+import { getStoreErrorMessage } from "../../../../react/core/components/store-creation/storeErrors";
 import { useAppContext } from "../../../../react/core/contexts/AppContext";
 import SettingsInputAntenaIcon from "@material-ui/icons/SettingsInputAntenna";
 
@@ -23,7 +23,7 @@ export const StoreListPage: React.FC = () => {
     const history = useHistory();
     const snackbar = useSnackbar();
     const [selection, setSelection] = useState<TableSelection[]>([]);
-    const [rows, setRows] = useState<Store[]>([]);
+    const [rows, setRows] = useState<StoreData[]>([]);
     const [toDelete, setToDelete] = useState<string[]>([]);
     const [objectsTableKey, setObjectsTableKey] = useState(Math.random());
 
@@ -55,24 +55,6 @@ export const StoreListPage: React.FC = () => {
         });
     };
 
-    const validateError = (error?: GitHubError): string => {
-        switch (error) {
-            case "NO_TOKEN":
-                return i18n.t("The token is empty");
-            case "NO_ACCOUNT":
-                return i18n.t("The account is empty");
-            case "NO_REPOSITORY":
-                return i18n.t("The repository is empty");
-            case "BAD_CREDENTIALS":
-                return i18n.t("The token is invalid");
-            case "NOT_FOUND":
-                return i18n.t("Repository not found");
-            case "UNKNOWN":
-            default:
-                return i18n.t("Unknown error");
-        }
-    };
-
     const handleTestConnection = async (id: string) => {
         loading.show(true, i18n.t("Testing GitHub connection"));
 
@@ -82,7 +64,7 @@ export const StoreListPage: React.FC = () => {
             const validation = await compositionRoot.store.validate(store);
             validation.match({
                 error: error => {
-                    snackbar.error(validateError(error));
+                    snackbar.error(getStoreErrorMessage(error));
                 },
                 success: () => {
                     snackbar.success(i18n.t("Connected successfully"));
@@ -95,7 +77,7 @@ export const StoreListPage: React.FC = () => {
         loading.reset();
     };
 
-    const updateTable = ({ selection }: TableState<Store>) => {
+    const updateTable = ({ selection }: TableState<StoreData>) => {
         setSelection(selection);
     };
 
@@ -112,11 +94,10 @@ export const StoreListPage: React.FC = () => {
         loading.reset();
     };
 
-    const columns: TableColumn<Store>[] = [
+    const columns: TableColumn<StoreData>[] = [
         { name: "id", text: i18n.t("Id"), sortable: true, hidden: true },
         { name: "account", text: i18n.t("Account"), sortable: true },
         { name: "repository", text: i18n.t("Repository"), sortable: true },
-        { name: "token", text: i18n.t("Token"), sortable: true, hidden: true },
         {
             name: "default",
             text: i18n.t("Default"),
@@ -125,15 +106,14 @@ export const StoreListPage: React.FC = () => {
         },
     ];
 
-    const details: ObjectsTableDetailField<Store>[] = [
+    const details: ObjectsTableDetailField<StoreData>[] = [
         { name: "id", text: i18n.t("ID") },
         { name: "account", text: i18n.t("Account") },
         { name: "repository", text: i18n.t("Repository") },
-        { name: "token", text: i18n.t("Token") },
         { name: "default", text: i18n.t("Default") },
     ];
 
-    const actions: TableAction<Store>[] = [
+    const actions: TableAction<StoreData>[] = [
         {
             name: "details",
             text: i18n.t("Details"),
@@ -174,7 +154,7 @@ export const StoreListPage: React.FC = () => {
         <React.Fragment>
             <PageHeader title={i18n.t("Stores")} onBackClick={backHome} />
 
-            <ObjectsTable<Store>
+            <ObjectsTable<StoreData>
                 rows={rows}
                 columns={columns}
                 details={details}

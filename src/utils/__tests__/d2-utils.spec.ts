@@ -1,5 +1,5 @@
 import { Instance } from "../../domain/instance/entities/Instance";
-import { getD2ApiBaseUrl, removeTrailingSlash } from "../d2-utils";
+import { getD2ApiBaseUrl, getRouteRunUrl, removeTrailingSlash } from "../d2-utils";
 
 describe("removeTrailingSlash", () => {
     it("removes trailing slashes from a URL", () => {
@@ -23,5 +23,13 @@ describe("getD2ApiBaseUrl", () => {
         expect(getD2ApiBaseUrl(localInstance, remoteInstance)).toBe(
             "https://example.com/dhis2/api/routes/sEb6mlyEQkL/run/"
         );
+    });
+});
+
+describe("getRouteRunUrl", () => {
+    it("builds the run URL of a route without duplicate slashes", () => {
+        const localInstance = Instance.build({ type: "local", name: "Local", url: "https://example.com/dhis2/" });
+
+        expect(getRouteRunUrl(localInstance, "routeId")).toBe("https://example.com/dhis2/api/routes/routeId/run/");
     });
 });
