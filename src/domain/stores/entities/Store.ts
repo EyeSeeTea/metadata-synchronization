@@ -57,6 +57,13 @@ export class Store extends Struct<StoreData>() {
         return new Store(_.omit(data, "token"));
     }
 
+    // GitHub does not distinguish between upper and lower case in accounts and repositories
+    hasSameRepository(other: Store): boolean {
+        const key = ({ account, repository }: Store) => `${account}/${repository}`.toLowerCase();
+
+        return key(this) === key(other);
+    }
+
     withDefault(isDefault: boolean): Store {
         return this._update({ default: isDefault });
     }

@@ -96,6 +96,54 @@ describe("SaveStoreUseCase", () => {
         });
     });
 
+    describe("stores of the same repository", () => {
+        const otherStore = Store.restore({ ...savedStoreData, id: "store02", repository: "other-repo" });
+        const alreadyExists = [expect.objectContaining({ property: "repository", error: "already_exists" })];
+
+        it("does not create a second store for a repository, however it is written", async () => {
+            const { useCase, savedStores, validatedStores } = givenASaveStoreUseCase({ currentStores: [savedStore] });
+
+            const result = await useCase.execute({
+                ...newStore,
+                account: "eyeseetea",
+                repository: "Metadata-Store",
+                token: "ghp_new",
+            });
+
+            expect(result.value.error).toEqual(alreadyExists);
+            expect(validatedStores).toEqual([]);
+            expect(savedStores).toEqual([]);
+        });
+
+        it("accepts the same repository name in another account", async () => {
+            const { useCase } = givenASaveStoreUseCase({ currentStores: [savedStore] });
+
+            const result = await useCase.execute({ ...newStore, account: "other-account", token: "ghp_new" });
+
+            expect(result.isSuccess()).toBe(true);
+        });
+
+        it("does not let a store move to the repository of another one", async () => {
+            const { useCase, savedStores } = givenASaveStoreUseCase({ currentStores: [savedStore, otherStore] });
+
+            const result = await useCase.execute({ ...savedStoreData, repository: "other-repo" });
+
+            expect(result.value.error).toEqual(alreadyExists);
+            expect(savedStores).toEqual([]);
+        });
+
+        // Older versions allowed them, and their tokens still have to be rotated
+        it("still saves a duplicated store that keeps its repository", async () => {
+            const duplicate = Store.restore({ ...savedStoreData, id: "store02" });
+            const { useCase, savedStores } = givenASaveStoreUseCase({ currentStores: [savedStore, duplicate] });
+
+            const result = await useCase.execute({ ...savedStoreData, token: "ghp_rotated" });
+
+            expect(result.isSuccess()).toBe(true);
+            expect(savedStores).toEqual([expect.objectContaining({ id: "store01", token: "ghp_rotated" })]);
+        });
+    });
+
     describe("when the token cannot be stored", () => {
         it("reports a token storage error if a token was being saved", async () => {
             const { useCase } = givenASaveStoreUseCase({ failingSave: true });
