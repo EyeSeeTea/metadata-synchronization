@@ -22,6 +22,7 @@ import { SynchronizationType } from "../../../../../domain/synchronization/entit
 import i18n from "../../../../../utils/i18n";
 import { promiseMap } from "../../../../../utils/common";
 import { getValueForCollection } from "../../../../../utils/d2-ui-components";
+import { getErrorMessage } from "../../../../../utils/errors";
 import { isAppConfigurator } from "../../../../../utils/permissions";
 import Dropdown from "../../../../react/core/components/dropdown/Dropdown";
 import SyncSummary, { formatStatusTag } from "../../../../react/core/components/sync-summary/SyncSummary";
@@ -96,12 +97,15 @@ export const HistoryTable: React.FC<HistoryTableProps> = React.memo(props => {
     );
 
     useEffect(() => {
-        compositionRoot.rules.list({ filters: { types }, paging: false }).then(({ rows }) => setSyncRules(rows));
+        compositionRoot.rules
+            .list({ filters: { types }, paging: false })
+            .then(({ rows }) => setSyncRules(rows))
+            .catch(error => snackbar.error(getErrorMessage(error)));
 
         if (id) compositionRoot.reports.get(id).then(setSyncReport);
 
         isAppConfigurator(api).then(setAppConfigurator);
-    }, [api, id, types, compositionRoot]);
+    }, [api, id, types, compositionRoot, snackbar]);
 
     useEffect(() => {
         updateTable();
