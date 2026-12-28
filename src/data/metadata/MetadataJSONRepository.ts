@@ -1,6 +1,7 @@
 import _ from "lodash";
 import { IdentifiableRef } from "../../domain/common/entities/Ref";
 import { JSONDataSource } from "../../domain/instance/entities/JSONDataSource";
+import { isDefaultObject } from "../../domain/metadata/entities/DefaultMetadata";
 import { FilterRule } from "../../domain/metadata/entities/FilterRule";
 import {
     CategoryOptionCombo,
@@ -120,26 +121,19 @@ export class MetadataJSONRepository implements MetadataRepository {
         fields?: object | string,
         includeDefaults = false
     ): Promise<MetadataPackage<T>> {
-        return _.mapValues(this.instance.metadata, (items = []) => {
+        return _.mapValues(this.instance.metadata, (items = [], type) => {
             return items
                 .filter(item => ids.includes(item.id))
-                .filter(item => includeDefaults || item.code !== "default")
+                .filter(item => includeDefaults || !isDefaultObject(type, item))
                 .map(item => filterFields(item, fields, this.instance.metadata)) as T[];
         });
     }
 
     public async getDefaultIds(filter?: string): Promise<string[]> {
-        const response = await this.lookupSimilar({
-            name: "default",
-            code: "default",
-            id: "default",
-        });
-
-        const metadata = _.pickBy(response, (_value, type) => !filter || type === filter);
-
-        return _(metadata)
-            .values()
-            .flatMap(array => array?.map(({ id }) => id) ?? [])
+        return _(this.instance.metadata)
+            .pickBy((_items, type) => !filter || type === filter)
+            .flatMap((items = [], type) => items.filter(item => isDefaultObject(type, item)))
+            .map(({ id }) => id)
             .value();
     }
 

@@ -34,6 +34,7 @@ import {
     givenUserGroupsAndDashboardMetadataResponses,
 } from "./data/user-groups-metadata.type";
 import { MetadataPackage } from "../../entities/MetadataEntities";
+import { MetadataSynchronizationParams } from "../../entities/MetadataSynchronizationParams";
 
 // TODO: Notice these tests are fragile and can break easily if MetadataPayloadBuilder or the metadata structure changes.
 // It is necesary a refactor of MetadataPayloadBuilder and the tests to make them more robust.
@@ -444,7 +445,50 @@ describe("MetadataPayloadBuilder", () => {
             return metadataPayloadBuilder;
         }
     });
+
+    describe("executing build method when default category objects must be removed", () => {
+        it("should not include a default object without code", async () => {
+            const metadataPayloadBuilder = givenMetadataPayloadBuilderWithCategories([
+                { id: "defaultCategory", name: "default" },
+                { id: "genderCategory", name: "Gender" },
+            ]);
+
+            const payload = await metadataPayloadBuilder.build(givenABuilderRemovingDefaults());
+
+            expect(payload.categories?.map(category => category.id)).toEqual(["genderCategory"]);
+        });
+
+        function givenABuilderRemovingDefaults() {
+            const builder = givenABuilderWithCategoryType({
+                includeObjectsAndReferences: false,
+                includeOnlyReferences: false,
+            });
+
+            const syncParams = builder.syncParams as MetadataSynchronizationParams;
+
+            return { ...builder, syncParams: { ...syncParams, removeDefaultCategoryObjects: true } };
+        }
+
+        function givenMetadataPayloadBuilderWithCategories(categories: { id: string; name: string }[]) {
+            const mockedInstanceRepository = mock<InstanceRepository>();
+            when(mockedInstanceRepository.getById(anything())).thenResolve(localInstance);
+
+            const mockedMetadataRepository = mock<MetadataRepository>();
+            when(mockedMetadataRepository.getByFilterRules(anything())).thenResolve([]);
+            when(mockedMetadataRepository.getMetadataByIds(anything(), anything())).thenResolve({ categories });
+            when(mockedMetadataRepository.getMetadataByIds(anything())).thenResolve({ categories });
+            when(mockedMetadataRepository.listAllMetadata(anything())).thenResolve([]);
+
+            const mockedRepositoryFactory = mock<DynamicRepositoryFactory>();
+            when(mockedRepositoryFactory.instanceRepository(anything())).thenReturn(instance(mockedInstanceRepository));
+            when(mockedRepositoryFactory.metadataRepository(anything())).thenReturn(instance(mockedMetadataRepository));
+
+            return new MetadataPayloadBuilder(instance(mockedRepositoryFactory), localInstance);
+        }
+    });
 });
+
+const localInstance = Instance.build({ id: "LOCAL", name: "This instance", type: "local", url: "http://origin.test" });
 
 function buildMetadataByIdsResolver(responses: MetadataPackage[]) {
     const indexByType = new Map<string, Map<string, unknown>>();
