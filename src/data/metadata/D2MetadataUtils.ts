@@ -1,10 +1,9 @@
 import _ from "lodash";
 import { Id } from "../../domain/common/entities/Schemas";
+import { typesWithDefaultObject } from "../../domain/metadata/entities/DefaultMetadata";
 import { DataElement, DataSet, Program } from "../../domain/metadata/entities/MetadataEntities";
 import { D2Api } from "../../types/d2-api";
 import { cache } from "../../utils/cache";
-
-const typesWithDefaultObject = ["categories", "categoryCombos", "categoryOptions", "categoryOptionCombos"];
 
 export class D2MetadataUtils {
     static async excludeDefaults(metadata: GenericMetadata, defaultIds: Id[]) {
@@ -24,8 +23,7 @@ export class D2MetadataUtils {
         const byCode = _.omit(await this.getMetadataIds(api, "code:eq:default"), "system");
         const typesWithoutCode = typesWithDefaultObject.filter(type => !byCode[type]);
 
-        // Some instances have default objects without code. Their name is only trusted for the types
-        // that have a default object in DHIS2, as objects of other types can be called "default" too.
+        // Server side version of isDefaultObject: by name only for the types with no default object by code.
         const byName = _.isEmpty(typesWithoutCode)
             ? {}
             : _.pick(await this.getMetadataIds(api, "name:eq:default"), typesWithoutCode);

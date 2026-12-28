@@ -1,6 +1,7 @@
 import { DynamicRepositoryFactory } from "../../common/factories/DynamicRepositoryFactory";
 import { Instance } from "../../instance/entities/Instance";
 import { SynchronizationBuilder } from "../../synchronization/entities/SynchronizationBuilder";
+import { isDefaultObject } from "../entities/DefaultMetadata";
 import {
     Dashboard,
     EventVisualization,
@@ -142,15 +143,29 @@ export class MetadataPayloadBuilder {
         ): MetadataPackage => (value && (flag || key in metadataWithSyncAll) ? { [key]: value } : {});
 
         const finalMetadataPackage = {
-            ...(categories && { categories: this.excludeDefaultMetadataObjects(categories, removeCategoryObjects) }),
+            ...(categories && {
+                categories: this.excludeDefaultMetadataObjects("categories", categories, removeCategoryObjects),
+            }),
             ...(categoryCombos && {
-                categoryCombos: this.excludeDefaultMetadataObjects(categoryCombos, removeCategoryObjects),
+                categoryCombos: this.excludeDefaultMetadataObjects(
+                    "categoryCombos",
+                    categoryCombos,
+                    removeCategoryObjects
+                ),
             }),
             ...(categoryOptions && {
-                categoryOptions: this.excludeDefaultMetadataObjects(categoryOptions, removeCategoryObjects),
+                categoryOptions: this.excludeDefaultMetadataObjects(
+                    "categoryOptions",
+                    categoryOptions,
+                    removeCategoryObjects
+                ),
             }),
             ...(categoryOptionCombos && {
-                categoryOptionCombos: this.excludeDefaultMetadataObjects(categoryOptionCombos, removeCategoryObjects),
+                categoryOptionCombos: this.excludeDefaultMetadataObjects(
+                    "categoryOptionCombos",
+                    categoryOptionCombos,
+                    removeCategoryObjects
+                ),
             }),
             ...(visualizationsWithRows.length > 0 && { visualizations: visualizationsWithRows }),
 
@@ -368,11 +383,12 @@ export class MetadataPayloadBuilder {
     }
 
     private excludeDefaultMetadataObjects(
+        type: keyof MetadataEntities,
         metadata: MetadataEntity[] | undefined,
         removeMetadataObjects: boolean
     ): MetadataEntity[] | undefined {
         return removeMetadataObjects && metadata
-            ? metadata.filter(metadataObject => metadataObject.name !== "default" || metadataObject.code !== "default")
+            ? metadata.filter(metadataObject => !isDefaultObject(type, metadataObject))
             : metadata;
     }
 

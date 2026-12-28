@@ -1,6 +1,7 @@
 import _ from "lodash";
 import { IdentifiableRef } from "../../domain/common/entities/Ref";
 import { JSONDataSource } from "../../domain/instance/entities/JSONDataSource";
+import { isDefaultObject } from "../../domain/metadata/entities/DefaultMetadata";
 import { FilterRule } from "../../domain/metadata/entities/FilterRule";
 import {
     CategoryOptionCombo,
@@ -120,10 +121,10 @@ export class MetadataJSONRepository implements MetadataRepository {
         fields?: object | string,
         includeDefaults = false
     ): Promise<MetadataPackage<T>> {
-        return _.mapValues(this.instance.metadata, (items = []) => {
+        return _.mapValues(this.instance.metadata, (items = [], type) => {
             return items
                 .filter(item => ids.includes(item.id))
-                .filter(item => includeDefaults || item.code !== "default")
+                .filter(item => includeDefaults || !isDefaultObject(type, item))
                 .map(item => filterFields(item, fields, this.instance.metadata)) as T[];
         });
     }
