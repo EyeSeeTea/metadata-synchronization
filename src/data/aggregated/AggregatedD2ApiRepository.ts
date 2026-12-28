@@ -19,6 +19,7 @@ import { cache } from "../../utils/cache";
 import { promiseMap } from "../../utils/common";
 import { getD2APiFromInstance } from "../../utils/d2-utils";
 import mime from "mime-types";
+import { D2MetadataUtils } from "../metadata/D2MetadataUtils";
 
 export class AggregatedD2ApiRepository implements AggregatedRepository {
     private api: D2Api;
@@ -389,24 +390,7 @@ export class AggregatedD2ApiRepository implements AggregatedRepository {
 
     @cache()
     public async getDefaultIds(filter?: string): Promise<string[]> {
-        const response = (await this.api
-            .get("/metadata", {
-                // filter: "identifiable:eq:default", //TODO: use identifiable once core fix lands
-                filter: "code:eq:default",
-                fields: "id",
-            })
-            .getData()) as {
-            [key: string]: { id: string }[];
-        };
-
-        const metadata = _.pickBy(response, (_value, type) => !filter || type === filter);
-
-        return _(metadata)
-            .omit(["system"])
-            .values()
-            .flatten()
-            .map(({ id }) => id)
-            .value();
+        return D2MetadataUtils.getDefaultIds(this.api, filter);
     }
 }
 
