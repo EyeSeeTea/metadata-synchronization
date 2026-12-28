@@ -130,17 +130,10 @@ export class MetadataJSONRepository implements MetadataRepository {
     }
 
     public async getDefaultIds(filter?: string): Promise<string[]> {
-        const response = await this.lookupSimilar({
-            name: "default",
-            code: "default",
-            id: "default",
-        });
-
-        const metadata = _.pickBy(response, (_value, type) => !filter || type === filter);
-
-        return _(metadata)
-            .values()
-            .flatMap(array => array?.map(({ id }) => id) ?? [])
+        return _(this.instance.metadata)
+            .pickBy((_items, type) => !filter || type === filter)
+            .flatMap((items = [], type) => items.filter(item => isDefaultObject(type, item)))
+            .map(({ id }) => id)
             .value();
     }
 
