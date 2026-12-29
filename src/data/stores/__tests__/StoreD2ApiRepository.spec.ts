@@ -17,13 +17,25 @@ const legacyStoreData: StoreData = { ...storeData, token: "ghp_legacy" };
 
 const withToken = (token: string) => Store.createExisting({ ...storeData, token }).getOrThrow();
 
+const routeAccesses = {
+    publicAccess: "--------",
+    userAccesses: [{ id: "user01", displayName: "User", access: "r-------" }],
+    userGroupAccesses: [],
+};
+
+const newAccesses = {
+    publicAccess: "r-------",
+    userAccesses: [],
+    userGroupAccesses: [{ id: "group01", displayName: "Group", access: "rw------" }],
+};
+
 const sharedRoute = {
     ...buildGithubStoreRoute(store, "ghp_old"),
     sharing: {
         external: false,
         owner: "admin01",
         public: "--------",
-        users: { user01: { id: "user01", access: "r-------" } },
+        users: { user01: { id: "user01", displayName: "User", access: "r-------" } },
         userGroups: {},
     },
 };
@@ -39,6 +51,64 @@ describe("StoreD2ApiRepository", () => {
 
             expect(await repository.list()).toEqual([store]);
             expect(await repository.getById("store01")).toEqual(store);
+        });
+    });
+
+    describe("reading the sharing", () => {
+        it("should return each store with the sharing of its own route", async () => {
+            const withoutRoute: StoreData = { ...storeData, id: "store02" };
+            const { repository } = givenAStoreRepository({
+                storedStores: [withoutRoute, storeData],
+                routes: [sharedRoute],
+            });
+
+            const shared = Store.restore({ ...storeData, ...routeAccesses });
+            expect(await repository.list()).toEqual([Store.restore(withoutRoute), shared]);
+            expect(await repository.getById("store01")).toEqual(shared);
+        });
+    });
+
+    describe("saving the sharing", () => {
+        it("should write only the sharing of the route when it changes without a new token", async () => {
+            const { repository, writes, savedSharings } = givenAStoreRepository({ routes: [sharedRoute] });
+
+            await repository.save(Store.restore({ ...storeData, ...newAccesses }));
+
+            expect(writes).toEqual(["sharing POST store01", `datastore save ${JSON.stringify(storeData)}`]);
+            expect(savedSharings).toEqual([{ ...newAccesses, externalAccess: false }]);
+        });
+
+        it("should not write the sharing when nobody gains or loses access", async () => {
+            const { repository, writes } = givenAStoreRepository({ routes: [sharedRoute] });
+            const renamedUser = { id: "user01", displayName: "Renamed", access: "r-------" };
+
+            await repository.save(Store.restore({ ...storeData, ...routeAccesses, userAccesses: [renamedUser] }));
+
+            expect(writes).toEqual([`datastore save ${JSON.stringify(storeData)}`]);
+        });
+
+        it("should give the route the sharing of the store when the token is replaced", async () => {
+            const { repository, updatedRoutes } = givenAStoreRepository({ routes: [sharedRoute] });
+            const sharedStore = Store.createExisting({ ...storeData, ...newAccesses, token: "ghp_new" }).getOrThrow();
+
+            await repository.save(sharedStore);
+
+            expect(updatedRoutes[0]).toMatchObject({
+                sharing: {
+                    owner: "admin01",
+                    public: "r-------",
+                    users: {},
+                    userGroups: { group01: { id: "group01", access: "rw------" } },
+                },
+            });
+        });
+
+        it("should not save the store when its sharing cannot be written", async () => {
+            const { repository, writes } = givenAStoreRepository({ routes: [sharedRoute], failingRouteWrites: true });
+
+            await expect(repository.save(Store.restore({ ...storeData, ...newAccesses }))).rejects.toThrow();
+
+            expect(writes).toEqual(["sharing POST store01"]);
         });
     });
 
@@ -139,13 +209,10 @@ describe("StoreD2ApiRepository", () => {
     describe("setDefault", () => {
         it("should mark only that store as default, without saving tokens or sharing", async () => {
             const other: StoreData = { ...storeData, id: "store02", default: true, token: "ghp_legacy" };
-            const sharedStoreData: StoreData = {
-                ...storeData,
-                publicAccess: "r-------",
-                userAccesses: [],
-                userGroupAccesses: [],
-            };
-            const { repository, writes } = givenAStoreRepository({ storedStores: [sharedStoreData, other] });
+            const { repository, writes } = givenAStoreRepository({
+                storedStores: [storeData, other],
+                routes: [sharedRoute],
+            });
 
             await repository.setDefault("store01");
 
@@ -165,6 +232,7 @@ describe("StoreD2ApiRepository", () => {
         const writes: string[] = [];
         const postedRoutes: unknown[] = [];
         const updatedRoutes: unknown[] = [];
+        const savedSharings: unknown[] = [];
 
         const server = startDhis({ urlPrefix: localInstance.url });
         servers.push(server);
@@ -189,6 +257,12 @@ describe("StoreD2ApiRepository", () => {
             return failingRouteWrites ? new Response(500, {}, { status: "ERROR" }) : { status: "OK" };
         });
 
+        server.post("/sharing", async (_schema, request) => {
+            writes.push(`sharing POST ${request.queryParams.id}`);
+            savedSharings.push(JSON.parse(request.requestBody).object);
+            return failingRouteWrites ? new Response(500, {}, { status: "ERROR" }) : { status: "OK" };
+        });
+
         const storageClientFactory = {
             getStorageClientPromise: async () => ({
                 listObjectsInCollection: async () => storedStores,
@@ -207,6 +281,6 @@ describe("StoreD2ApiRepository", () => {
             new RoutesD2Api(getD2APiFromInstance(localInstance))
         );
 
-        return { repository, writes, postedRoutes, updatedRoutes };
+        return { repository, writes, postedRoutes, updatedRoutes, savedSharings };
     }
 });
