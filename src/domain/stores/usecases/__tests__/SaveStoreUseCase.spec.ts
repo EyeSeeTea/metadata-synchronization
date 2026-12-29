@@ -159,6 +159,15 @@ describe("SaveStoreUseCase", () => {
             await expect(useCase.execute({ ...savedStoreData, token: "" })).rejects.toThrow("save failed");
         });
     });
+
+    it("should save the store with the sharing it is given", async () => {
+        const sharing = { publicAccess: "r-------", userAccesses: [], userGroupAccesses: [] };
+        const { useCase, savedStores } = givenASaveStoreUseCase({ currentStores: [savedStore] });
+
+        await useCase.execute({ ...savedStoreData, ...sharing });
+
+        expect(savedStores).toEqual([expect.objectContaining(sharing)]);
+    });
 });
 
 function givenASaveStoreUseCase(
