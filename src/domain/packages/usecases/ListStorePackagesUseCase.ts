@@ -28,16 +28,17 @@ export class ListStorePackagesUseCase implements UseCase {
         const validation = await this.githubRepository.listBranches(store);
         if (validation.isError()) return Either.error(validation.value.error);
 
-        const branches = validation.value.data?.flatMap(({ name }) => name) ?? [];
+        // A branch is read by its commit: its name would go in the url, where the Route rejects accents
+        const commits = validation.value.data?.map(({ commit }) => commit.sha) ?? [];
 
-        const rawPackages = await promiseMap(branches, branch => this.getPackages(store, branch));
+        const rawPackages = await promiseMap(commits, commit => this.getPackages(store, commit));
         const packages = _.compact(rawPackages.flatMap(({ value }) => value.data));
 
         return Either.success(packages);
     }
 
-    private async getPackages(store: Store, userGroup: string): Promise<Either<GitHubListError, Package[]>> {
-        const validation = await this.githubRepository.listFiles(store, userGroup);
+    private async getPackages(store: Store, commit: string): Promise<Either<GitHubListError, Package[]>> {
+        const validation = await this.githubRepository.listFiles(store, commit);
 
         if (validation.isError()) return Either.error(validation.value.error);
 
