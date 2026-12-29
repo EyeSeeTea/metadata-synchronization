@@ -16,6 +16,7 @@ import { RulesD2ApiRepository } from "../data/rules/RulesD2ApiRepository";
 import { SchedulerExecutionInfoD2ApiRepository } from "../data/scheduler/SchedulerExecutionInfoD2ApiRepository";
 import { SettingsD2ApiRepository } from "../data/settings/SettingsD2ApiRepository";
 import { DownloadWebRepository } from "../data/storage/DownloadWebRepository";
+import { RoutesD2Api } from "../data/routes/RoutesD2Api";
 import { StoreD2ApiRepository } from "../data/stores/StoreD2ApiRepository";
 import { SystemInfoD2ApiRepository } from "../data/system-info/SystemInfoD2ApiRepository";
 import { TEID2ApiRepository } from "../data/tracked-entity-instances/TEID2ApiRepository";
@@ -173,7 +174,7 @@ export class CompositionRoot {
 
     constructor(public readonly localInstance: Instance) {
         this.repositoryFactory = new DynamicRepositoryFactory();
-        this.gitHubRepository = new GitHubOctokitRepository();
+        this.gitHubRepository = new GitHubOctokitRepository(this.localInstance);
         this.downloadRepository = new DownloadWebRepository();
         this.transformationRepository = new TransformationD2ApiRepository();
         this.instanceRepository = new InstanceD2ApiRepository(
@@ -301,7 +302,7 @@ export class CompositionRoot {
             list: new ListPackagesUseCase(this.repositoryFactory, this.userRepository, this.localInstance),
             listStore: new ListStorePackagesUseCase(
                 this.repositoryFactory,
-                new GitHubOctokitRepository(),
+                new GitHubOctokitRepository(this.localInstance),
                 this.localInstance
             ),
             create: new CreatePackageUseCase(
@@ -579,7 +580,7 @@ export function registerDynamicRepositoriesInFactory(
     repositoryFactory.bindByInstance(Repositories.StoreRepository, (instance: Instance) => {
         const storageClient = repositoryFactory.configRepository(instance);
 
-        return new StoreD2ApiRepository(storageClient);
+        return new StoreD2ApiRepository(storageClient, new RoutesD2Api(getD2APiFromInstance(instance)));
     });
 
     repositoryFactory.bindByInstance(Repositories.InstanceRepository, (instance: Instance) => {

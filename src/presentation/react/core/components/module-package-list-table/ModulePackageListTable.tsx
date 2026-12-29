@@ -2,7 +2,7 @@ import { PaginationOptions, useSnackbar } from "@eyeseetea/d2-ui-components";
 import React, { ReactNode, useCallback, useMemo, useState } from "react";
 import { Instance } from "../../../../../domain/instance/entities/Instance";
 import { SynchronizationReport } from "../../../../../domain/reports/entities/SynchronizationReport";
-import { Store } from "../../../../../domain/stores/entities/Store";
+import { StoreData } from "../../../../../domain/stores/entities/Store";
 import i18n from "../../../../../utils/i18n";
 import { useAppContext } from "../../contexts/AppContext";
 import Dropdown from "../dropdown/Dropdown";
@@ -23,7 +23,7 @@ export interface ModulePackageListTableProps {
     showSelector: ViewSelectorConfig;
     showInstances: InstanceSelectionConfig;
     openSyncSummary?: (syncReport: SynchronizationReport) => void;
-    onInstanceChange?: (instance?: Instance | Store) => void;
+    onInstanceChange?: (instance?: Instance | StoreData) => void;
     actionButtonLabel?: ReactNode;
 }
 
@@ -42,7 +42,7 @@ export const ModulePackageListTable: React.FC<ModulePackageListTableProps> = ({
     actionButtonLabel,
 }) => {
     const [selectedInstance, setSelectedInstance] = useState<Instance | undefined>();
-    const [selectedStore, setSelectedStore] = useState<Store | undefined>();
+    const [selectedStore, setSelectedStore] = useState<StoreData | undefined>();
     const [selection, setSelection] = useState<string[]>([]);
     const { compositionRoot } = useAppContext();
     const snackbar = useSnackbar();
@@ -58,9 +58,9 @@ export const ModulePackageListTable: React.FC<ModulePackageListTableProps> = ({
     );
 
     const updateSelectedInstance = useCallback(
-        (type: InstanceSelectionOption, source?: Instance | Store) => {
+        (type: InstanceSelectionOption, source?: Instance | StoreData) => {
             setSelection([]);
-            setSelectedStore(type === "store" ? (source as Store) : undefined);
+            setSelectedStore(type === "store" ? (source as StoreData) : undefined);
 
             if (type === "remote" && source) {
                 compositionRoot.instances.getById(source.id).then(result =>

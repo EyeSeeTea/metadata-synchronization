@@ -1,26 +1,51 @@
 import { Octokit } from "@octokit/rest";
+import { generateUid } from "d2/uid";
 import _ from "lodash";
 import { Either } from "../../domain/common/entities/Either";
 import { GitHubError, GitHubListError } from "../../domain/packages/entities/Errors";
 import { GithubBranch } from "../../domain/packages/entities/GithubBranch";
 import { GithubFile } from "../../domain/packages/entities/GithubFile";
+import { Id } from "../../domain/common/entities/Schemas";
+import { Instance } from "../../domain/instance/entities/Instance";
 import { Store } from "../../domain/stores/entities/Store";
 import { StorePermissions } from "../../domain/stores/entities/StorePermissions";
 import { GitHubRepository } from "../../domain/packages/repositories/GitHubRepository";
 import { cache } from "../../utils/cache";
+import { getD2APiFromInstance, getRouteRunUrl, removeTrailingSlash } from "../../utils/d2-utils";
+import { RoutesD2Api } from "../routes/RoutesD2Api";
+import { buildGithubStoreRoute, GITHUB_API_URL } from "../stores/StoreRoute";
 
+// Octokit encodes the slashes of a file path, and DHIS2 answers 400 to an encoded slash. The query is left as it is.
+function fetchWithPlainSlashes(url: string, options?: RequestInit) {
+    const urlWithPlainPath = url.replace(/^[^?]*/, path => path.replace(/%2F/gi, "/"));
+
+    return fetch(urlWithPlainPath, options);
+}
+
+/**
+ * Every request goes through the DHIS2 Route of the store, which holds the GitHub token.
+ * The token of a store is only read to validate it before saving.
+ */
 export class GitHubOctokitRepository implements GitHubRepository {
+    private routes: RoutesD2Api;
+
+    constructor(private localInstance: Instance) {
+        this.routes = new RoutesD2Api(getD2APiFromInstance(localInstance));
+    }
+
     @cache()
     public async request<T>(store: Store, url: string): Promise<T> {
-        const octokit = await this.getOctoKit(store.token);
-        const result = await octokit.request(`GET ${url}`);
+        const octokit = this.getOctoKit(store.id);
+        // GitHub returns absolute urls (blobs) that ignore the base url and would skip the route, so they are rewritten
+        const routeUrl = url.startsWith(`${GITHUB_API_URL}/`) ? url.slice(GITHUB_API_URL.length) : url;
+        const result = await octokit.request(`GET ${routeUrl}`);
         return result.data as T;
     }
 
     public async listFiles(store: Store, branch: string): Promise<Either<GitHubListError, GithubFile[]>> {
         try {
-            const { token, account, repository } = store;
-            const octokit = await this.getOctoKit(token);
+            const { id, account, repository } = store;
+            const octokit = this.getOctoKit(id);
 
             const { data } = await octokit.git.getTree({
                 owner: account,
@@ -71,8 +96,8 @@ export class GitHubOctokitRepository implements GitHubRepository {
         content: string
     ): Promise<Either<GitHubError, void>> {
         try {
-            const { token, account, repository } = store;
-            const octokit = await this.getOctoKit(token);
+            const { id, account, repository } = store;
+            const octokit = this.getOctoKit(id);
 
             await octokit.repos.createOrUpdateFileContents({
                 owner: account,
@@ -94,20 +119,17 @@ export class GitHubOctokitRepository implements GitHubRepository {
 
             return Either.success(undefined);
         } catch (error: any) {
-            switch (error.message) {
-                // GitHub API returns 404 if user does not have write permissions
-                case "Not Found":
-                    return Either.error("WRITE_PERMISSIONS");
-                default:
-                    return Either.error(this.validateError(error));
-            }
+            const reason = this.validateError(error);
+
+            // GitHub API returns 404 if user does not have write permissions
+            return Either.error(reason === "NOT_FOUND" ? "WRITE_PERMISSIONS" : reason);
         }
     }
 
     public async deleteFile(store: Store, branch: string, path: string): Promise<Either<GitHubError, void>> {
         try {
-            const { token, account, repository } = store;
-            const octokit = await this.getOctoKit(token);
+            const { id, account, repository } = store;
+            const octokit = this.getOctoKit(id);
             const sha = await this.getFileSha(store, branch, path);
             if (!sha) return Either.error("NOT_FOUND");
 
@@ -136,8 +158,8 @@ export class GitHubOctokitRepository implements GitHubRepository {
 
     public async listBranches(store: Store): Promise<Either<GitHubError, GithubBranch[]>> {
         try {
-            const { token, account, repository } = store;
-            const octokit = await this.getOctoKit(token);
+            const { id, account, repository } = store;
+            const octokit = this.getOctoKit(id);
 
             const { data } = await octokit.repos.listBranches({
                 owner: account,
@@ -154,9 +176,8 @@ export class GitHubOctokitRepository implements GitHubRepository {
 
     public async createBranch(store: Store, branch: string): Promise<Either<GitHubError, void>> {
         try {
-            const { token, account, repository } = store;
-            if (!token?.trim()) return Either.error("NO_TOKEN");
-            const octokit = await this.getOctoKit(token);
+            const { id, account, repository } = store;
+            const octokit = this.getOctoKit(id);
 
             const { default_branch } = await this.getRepoInfo(store);
             const branches = await this.listBranches(store);
@@ -176,22 +197,57 @@ export class GitHubOctokitRepository implements GitHubRepository {
         }
     }
 
+    // A token comes from the form and is checked with a temporary route, so a wrong token never replaces
+    // the one saved. Without a token the saved route of the store is checked instead.
     public async validateStore(store: Store): Promise<Either<GitHubError, StorePermissions>> {
-        try {
-            const { token, account, repository } = store;
-            if (!token?.trim()) return Either.error("NO_TOKEN");
-            if (!account?.trim()) return Either.error("NO_ACCOUNT");
-            if (!repository?.trim()) return Either.error("NO_REPOSITORY");
+        const token = store.token?.trim();
 
-            const octokit = await this.getOctoKit(token);
-            const { login: username } = await this.getCurrentUser(store);
+        return token ? this.validateWithTemporaryRoute(store, token) : this.validateWithSavedRoute(store);
+    }
+
+    private async validateWithTemporaryRoute(
+        store: Store,
+        token: string
+    ): Promise<Either<GitHubError, StorePermissions>> {
+        const routeId = generateUid();
+
+        try {
+            await this.routes.upsert(buildGithubStoreRoute({ ...store, id: routeId }, token));
+            return await this.getPermissions(store, routeId);
+        } catch (error: any) {
+            console.error("Cannot create the route to validate the store", error);
+            return Either.error("TOKEN_STORAGE_ERROR");
+        } finally {
+            await this.routes.delete(routeId).catch(error => console.error("Cannot delete temporary route", error));
+        }
+    }
+
+    private async validateWithSavedRoute(store: Store): Promise<Either<GitHubError, StorePermissions>> {
+        try {
+            if (!(await this.routes.exists(store.id))) return Either.error("NO_TOKEN");
+        } catch (error: any) {
+            console.error("Cannot check the route of the store", error);
+            return Either.error("TOKEN_STORAGE_ERROR");
+        }
+
+        return this.getPermissions(store, store.id);
+    }
+
+    // Errors of GitHub are returned, never thrown
+    private async getPermissions(
+        { account, repository }: Store,
+        routeId: Id
+    ): Promise<Either<GitHubError, StorePermissions>> {
+        try {
+            const octokit = this.getOctoKit(routeId);
+            const { data: user } = await octokit.users.getAuthenticated();
 
             const {
                 data: { permission },
             } = await octokit.repos.getCollaboratorPermissionLevel({
                 owner: account,
                 repo: repository,
-                username,
+                username: user.login,
             });
 
             return Either.success({
@@ -203,8 +259,8 @@ export class GitHubOctokitRepository implements GitHubRepository {
         }
     }
 
-    private async getRepoInfo({ token, account, repository }: Store) {
-        const octokit = await this.getOctoKit(token);
+    private async getRepoInfo({ id, account, repository }: Store) {
+        const octokit = this.getOctoKit(id);
         const { data } = await octokit.repos.get({
             owner: account,
             repo: repository,
@@ -213,15 +269,21 @@ export class GitHubOctokitRepository implements GitHubRepository {
     }
 
     @cache()
-    private async getCurrentUser({ token }: Store) {
-        const octokit = await this.getOctoKit(token);
-        const { data } = await octokit.users.getAuthenticated();
-        return data;
-    }
+    private getOctoKit(routeId: Id): Octokit {
+        const octokit = new Octokit({
+            baseUrl: removeTrailingSlash(getRouteRunUrl(this.localInstance, routeId)),
+            request: { fetch: fetchWithPlainSlashes },
+        });
 
-    @cache()
-    private async getOctoKit(token: string): Promise<Octokit> {
-        return new Octokit({ auth: token });
+        // Only the credentials of the local instance (development): the GitHub token never gets here
+        const { auth } = this.localInstance;
+        if (auth) {
+            octokit.hook.before("request", options => {
+                options.headers.authorization = `Basic ${btoa(`${auth.username}:${auth.password}`)}`;
+            });
+        }
+
+        return octokit;
     }
 
     private validateComplexErrors(error: Error): GitHubError | undefined {
@@ -230,14 +292,15 @@ export class GitHubOctokitRepository implements GitHubRepository {
         }
     }
 
-    private validateError(error: Error): GitHubError {
+    // The status is compared because Octokit appends the url of the documentation to the message
+    private validateError(error: Error & { status?: number }): GitHubError {
         const complexError = this.validateComplexErrors(error);
         if (complexError) return complexError;
 
-        switch (error.message) {
-            case "Not Found":
+        switch (error.status) {
+            case 404:
                 return "NOT_FOUND";
-            case "Bad credentials":
+            case 401:
                 return "BAD_CREDENTIALS";
             default:
                 console.error("Unknown error", error);
@@ -259,8 +322,8 @@ export class GitHubOctokitRepository implements GitHubRepository {
         branch: string,
         path: string
     ): Promise<{ encoding: string; content: string; sha: string }> {
-        const { token, account, repository } = store;
-        const octokit = await this.getOctoKit(token);
+        const { id, account, repository } = store;
+        const octokit = this.getOctoKit(id);
 
         try {
             const { data } = await octokit.repos.getContent({

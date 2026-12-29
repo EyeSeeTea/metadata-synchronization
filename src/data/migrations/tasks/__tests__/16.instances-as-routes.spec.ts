@@ -1,9 +1,9 @@
 import { Instance } from "../../../../domain/instance/entities/Instance";
-import { ObjectSharing } from "../../../../domain/storage/repositories/StorageClient";
 import { encrypt } from "../../../../utils/crypto";
 import { Namespace } from "../../../storage/Namespaces";
 import { AppStorage } from "../../client/types";
 import { migrate, missingEncryptionKeyError } from "../16.instances-as-routes";
+import { InMemoryAppStorage } from "./InMemoryAppStorage";
 
 const postRoute = vi.fn((_url: string, _params: object, _route: object) => ({ getData: () => Promise.resolve({}) }));
 
@@ -27,43 +27,6 @@ const remoteInstanceData = {
     name: "Remote instance",
     url: "https://remote.example.org",
 };
-
-class InMemoryAppStorage implements AppStorage {
-    private values: Readonly<Record<string, object>>;
-
-    constructor(values: Readonly<Record<string, object>>) {
-        this.values = values;
-    }
-
-    get keys(): ReadonlyArray<string> {
-        return Object.keys(this.values);
-    }
-
-    async get<T extends object>(key: string): Promise<T | undefined> {
-        // Test double: values are seeded by each test with the shape the migration reads.
-        return this.values[key] as T | undefined;
-    }
-
-    async getOrCreate<T extends object>(key: string, defaultValue: T): Promise<T> {
-        return (await this.get<T>(key)) ?? defaultValue;
-    }
-
-    async save<T extends object>(key: string, value: T): Promise<void> {
-        this.values = { ...this.values, [key]: value };
-    }
-
-    async remove(key: string): Promise<void> {
-        this.values = Object.fromEntries(Object.entries(this.values).filter(([existingKey]) => existingKey !== key));
-    }
-
-    async listKeys(): Promise<string[]> {
-        return Object.keys(this.values);
-    }
-
-    async getObjectSharing(_key: string): Promise<ObjectSharing | undefined> {
-        return undefined;
-    }
-}
 
 function buildStorage(remoteInstance: object, advancedProps: object): InMemoryAppStorage {
     return new InMemoryAppStorage({

@@ -2,7 +2,7 @@ import { makeStyles, TextField } from "@material-ui/core";
 import React, { useCallback, useMemo, useState } from "react";
 import { Instance } from "../../../../../../domain/instance/entities/Instance";
 import { SynchronizationRule } from "../../../../../../domain/rules/entities/SynchronizationRule";
-import { Store } from "../../../../../../domain/stores/entities/Store";
+import { StoreData } from "../../../../../../domain/stores/entities/Store";
 import i18n from "../../../../../../utils/i18n";
 import { Dictionary } from "../../../../../../types/utils";
 import { getValidationMessages } from "../../../../../../utils/old-validations";
@@ -32,7 +32,7 @@ export const GeneralInfoStep = ({ syncRule, onChange }: SyncWizardStepProps) => 
     );
 
     const onChangeInstance = useCallback(
-        (_type: InstanceSelectionOption, instance?: Instance | Store) => {
+        (_type: InstanceSelectionOption, instance?: Instance | StoreData) => {
             const originInstance = instance?.id ?? "LOCAL";
             const targetInstances = originInstance === "LOCAL" ? [] : ["LOCAL"];
 

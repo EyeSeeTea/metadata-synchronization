@@ -1,7 +1,7 @@
 import { Box, Icon, IconButton } from "@material-ui/core";
 import React, { useState } from "react";
 import { PackageSource } from "../../../../../../domain/package-import/entities/PackageSource";
-import { Store } from "../../../../../../domain/stores/entities/Store";
+import { StoreData } from "../../../../../../domain/stores/entities/Store";
 import i18n from "../../../../../../utils/i18n";
 import {
     InstanceSelectionDropdown,
@@ -20,7 +20,7 @@ export const InstanceStoreSelectionStep: React.FC<PackageImportWizardProps> = ({
         if (source) onChange(packageImportRule.updateSource(source));
     };
 
-    const handleOnSaved = (store: Store) => {
+    const handleOnSaved = (store: StoreData) => {
         setCreationDialogOpen(false);
         onChange(packageImportRule.updateSource(store));
         setRefreshKey(Math.random);

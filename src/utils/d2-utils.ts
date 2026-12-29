@@ -1,5 +1,6 @@
 import _ from "lodash";
 import { D2Api } from "../types/d2-api";
+import { Id } from "../domain/common/entities/Schemas";
 import { Instance } from "../domain/instance/entities/Instance";
 
 export function getMajorVersion(version: string): number {
@@ -12,12 +13,14 @@ export function removeTrailingSlash(url: string): string {
     return url.replace(/\/+$/, "");
 }
 
-export function getD2ApiBaseUrl(localInstance: Instance, targetInstance?: Instance): string {
-    const localUrl = removeTrailingSlash(localInstance.url);
+export function getRouteRunUrl(localInstance: Instance, routeId: Id): string {
+    return `${removeTrailingSlash(localInstance.url)}/api/routes/${routeId}/run/`;
+}
 
+export function getD2ApiBaseUrl(localInstance: Instance, targetInstance?: Instance): string {
     return targetInstance === undefined || localInstance.id === targetInstance.id
-        ? localUrl
-        : `${localUrl}/api/routes/${targetInstance.id}/run/`;
+        ? removeTrailingSlash(localInstance.url)
+        : getRouteRunUrl(localInstance, targetInstance.id);
 }
 
 export function getD2APiFromInstance(localInstance: Instance, targetInstance?: Instance): D2Api {

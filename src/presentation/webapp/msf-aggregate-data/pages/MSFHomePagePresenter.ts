@@ -7,7 +7,7 @@ import { ProgramStageRef, toProgramStageRefs } from "../../../../domain/events/m
 import { Instance } from "../../../../domain/instance/entities/Instance";
 import { SynchronizationReport } from "../../../../domain/reports/entities/SynchronizationReport";
 import { SynchronizationRule } from "../../../../domain/rules/entities/SynchronizationRule";
-import { Store } from "../../../../domain/stores/entities/Store";
+import { isStoreSource, StoreData } from "../../../../domain/stores/entities/Store";
 import { SynchronizationBuilder } from "../../../../domain/synchronization/entities/SynchronizationBuilder";
 import { SynchronizationResultType } from "../../../../domain/synchronization/entities/SynchronizationType";
 import { cleanOrgUnitPath } from "../../../../domain/synchronization/utils";
@@ -386,13 +386,11 @@ async function getLastAnalyticsExecution(compositionRoot: CompositionRoot): Prom
         : i18n.t("never");
 }
 
-const getOriginName = (source: NamedRef | Store) => {
-    if ((source as Store).token) {
-        const store = source as Store;
-        return store.account + " - " + store.repository;
+const getOriginName = (source: NamedRef | StoreData) => {
+    if (isStoreSource(source)) {
+        return source.account + " - " + source.repository;
     } else {
-        const instance = source as NamedRef;
-        return instance.name;
+        return source.name;
     }
 };
 
