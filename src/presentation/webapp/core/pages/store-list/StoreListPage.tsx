@@ -12,7 +12,8 @@ import {
 } from "@eyeseetea/d2-ui-components";
 import React, { useEffect, useState } from "react";
 import { useHistory } from "react-router-dom";
-import { StoreData } from "../../../../../domain/stores/entities/Store";
+import { Store, StoreData } from "../../../../../domain/stores/entities/Store";
+import { User } from "../../../../../domain/user/entities/User";
 import i18n from "../../../../../utils/i18n";
 import PageHeader from "../../../../react/core/components/page-header/PageHeader";
 import { getStoreErrorMessage } from "../../../../react/core/components/store-creation/storeErrors";
@@ -26,6 +27,7 @@ export const StoreListPage: React.FC = () => {
     const [rows, setRows] = useState<StoreData[]>([]);
     const [toDelete, setToDelete] = useState<string[]>([]);
     const [objectsTableKey, setObjectsTableKey] = useState(Math.random());
+    const [user, setUser] = useState<User>();
 
     const loading = useLoading();
     const { compositionRoot } = useAppContext();
@@ -36,6 +38,10 @@ export const StoreListPage: React.FC = () => {
     useEffect(() => {
         getStores().then(setRows);
     }, [getStores, objectsTableKey]);
+
+    useEffect(() => {
+        compositionRoot.user.current().then(setUser);
+    }, [compositionRoot.user]);
 
     const backHome = () => history.push("/dashboard");
 
@@ -94,6 +100,12 @@ export const StoreListPage: React.FC = () => {
         loading.reset();
     };
 
+    const verifyUserCanEdit = (stores: StoreData[]) => {
+        if (!user) return false;
+
+        return stores.every(store => Store.restore(store).hasPermissions("write", user));
+    };
+
     const columns: TableColumn<StoreData>[] = [
         { name: "id", text: i18n.t("Id"), sortable: true, hidden: true },
         { name: "account", text: i18n.t("Account"), sortable: true },
@@ -126,6 +138,7 @@ export const StoreListPage: React.FC = () => {
             onClick: (ids: string[]) => handleEditStore(ids[0]),
             primary: true,
             icon: <Icon>edit</Icon>,
+            isActive: verifyUserCanEdit,
         },
         {
             name: "delete",
@@ -133,6 +146,7 @@ export const StoreListPage: React.FC = () => {
             multiple: true,
             onClick: setToDelete,
             icon: <Icon>delete</Icon>,
+            isActive: verifyUserCanEdit,
         },
         {
             name: "setAsDefault",
