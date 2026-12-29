@@ -20,7 +20,7 @@ This file documents every entry in the `resolutions` block of `package.json`. Ea
 -   **Removing a constraint is not the same as upgrading it away.** For a package no direct dependency requests, deleting the entry hands version selection back to the parents, and a parent may be the reason the old version was there. `axios`, `qs` and `lodash` all resolve _downwards_ if their entries are removed, because `@eyeseetea/d2-api` and `@eyeseetea/d2-ui-components` request older exact versions. A floor is still a resolution; it just needs to be a range.
 -   Prefer **per-parent** paths (`parent/child`) over standalone descriptors. Yarn-berry only matches a standalone descriptor on exact text: `picomatch@npm:^4` will _not_ match a child request of `^4.0.2`. The reliable forms are `parent/child` and `parent@npm:<exact-version>/child`.
 -   **The version in a versioned-parent path is the _resolved_ version, not a descriptor.** `execa@npm:0.7.0/cross-spawn` binds because `execa@0.7.0` is what `yarn why execa -R` actually reports as installed, not because any consumer requests that version as a range. Key it off what `yarn why <parent> -R` shows, never off a descriptor.
--   **A versioned-parent path can select a version outside the range the parent declares.** `execa@npm:0.7.0/cross-spawn: ^6.0.6` resolves `cross-spawn` to 6.0.6 although `execa@0.7.0` itself declares `^5.0.1`. What decides between the two path forms is what else shares the parent's name: a parent-name path (`execa/cross-spawn`) would bind every `execa` in the tree, and this one also has `execa@5.1.1`, which declares `^7.0.3` and would be dragged below its own range by a global pin. The versioned-parent form keeps the lift scoped to the one copy that needs it.
+-   **A versioned-parent path can select a version outside the range the parent declares.** `execa@npm:0.7.0/cross-spawn: ^6.0.8` resolves `cross-spawn` to 6.0.10 although `execa@0.7.0` itself declares `^5.0.1`. What decides between the two path forms is what else shares the parent's name: a parent-name path (`execa/cross-spawn`) would bind every `execa` in the tree, and this one also has `execa@5.1.1`, which declares `^7.0.3` and would be dragged below its own range by a global pin. The versioned-parent form keeps the lift scoped to the one copy that needs it.
 -   **Versioned-parent pins go stale silently.** When the parent moves to another version, `parent@npm:<exact>/child` matches nothing and yarn does not warn. `execa@npm:0.7.0/cross-spawn` is the one entry of that shape in this file; re-check it at every audit.
 -   **Test a constraint by removing it, re-installing and comparing the _resolved versions_**, not the lockfile bytes. A constraint can rewrite a descriptor, change the lockfile, and leave every installed version exactly where it was.
 -   **When a returning version looks alarming, check the advisory's range before keeping the pin.** An older version coming back is not by itself a reason to keep a constraint: if removing a `glob-parent` entry returned `3.1.0`, and `GHSA-ww39-953v-wcq6` affects `>= 4.0.0, < 5.1.2`, the version that returned was never in range and the entry was protecting nothing.
@@ -32,7 +32,7 @@ This file documents every entry in the `resolutions` block of `package.json`. Ea
 
 Re-audit the dependency tree monthly, before every release, and again immediately before requesting review on a change that claims a clean gate. Run it over the whole tree (`yarn npm audit --recursive`), not only the packages named in this file. Each entry below has a **drop when** condition; when that condition becomes true, delete the entry and re-install.
 
-Note that `yarn npm audit` and the Dependency-Track analysis score against different advisory sources and disagree: `uuid` is high in Dependency-Track and medium upstream, and Dependency-Track keeps reporting some advisories GitHub has withdrawn (currently `eslint`'s `GHSA-p5wg-g6qr-c7cg`, `braces`' `GHSA-vfj7-8cjw-p6xm` and `sprintf-js`' `GHSA-hp3w-g68c-fv3c` — dismiss them in code scanning rather than acting on them). Prefer a cheap version change that removes the reported version over a dismissal: `esbuild`'s withdrawn `GHSA-gv7w-rqvm-qjhr` left the list that way, once `tsx` and the `@dhis2/cli-app-scripts` vite both moved onto esbuild 0.28. **The CI gate follows Dependency-Track**, so measure there before concluding the tree is clean.
+Note that `yarn npm audit` and the Dependency-Track analysis score against different advisory sources and disagree: `uuid` is high in Dependency-Track and medium upstream, and Dependency-Track keeps reporting some advisories GitHub has withdrawn (currently `eslint`'s `GHSA-p5wg-g6qr-c7cg`, `braces`' `GHSA-vfj7-8cjw-p6xm` and `sprintf-js`' `GHSA-hp3w-g68c-fv3c` and `picomatch`'s `GHSA-fc5q-39xc-vjpf` — dismiss them in code scanning rather than acting on them). Prefer a cheap version change that removes the reported version over a dismissal: `esbuild`'s withdrawn `GHSA-gv7w-rqvm-qjhr` left the list that way, once `tsx` and the `@dhis2/cli-app-scripts` vite both moved onto esbuild 0.28. **The CI gate follows Dependency-Track**, so measure there before concluding the tree is clean.
 
 ---
 
@@ -60,18 +60,18 @@ Note that `yarn npm audit` and the Dependency-Track analysis score against diffe
 
 Each pin below was verified against the tool or component that actually consumes the package, not only with `yarn install` — the ones reached through the build-only `@dhis2/cli-app-scripts` chain cross a major and were checked by loading and exercising their consumer.
 
-#### `axios: ^1.20.0`
+#### `axios: ^1.22.0`
 
--   **Why:** Direct dependency; the resolution overrides transitive requests for an older axios and mirrors `dependencies.axios`. A range rather than an exact version, so patches land whenever the lockfile is re-resolved; it resolves to 1.20.0.
--   **Fixes:** CVE-2025-62718, CVE-2026-42033/-42035/-42038/-42039/-42043/-42044, GHSA-gcfj-64vw-6mp9 (high, Node HTTP adapter reusing an inherited proxy after interceptor changes) — and transitively clears `follow-redirects@1.15.11` (CVE-2026-40895). The floor is 1.20.0 because every advisory published against 1.x up to 1.19 is patched there: GHSA-c29m-xwm3-cm6r, GHSA-mghh-pgcx-3jjj, GHSA-x97p-jq2g-jp4f, GHSA-3pq3-5fj3-cg6v, GHSA-542g-h47m-68v8, GHSA-m8m8-qj5v-23w3, GHSA-r4gj-5m52-g5wh (high), GHSA-vh66-26gq-q6x8, GHSA-9fr6-4gfg-395g, GHSA-j8rh-479h-cp32, GHSA-4hqw-qxg8-jxx2, GHSA-44g4-m2mj-wpvx (medium).
+-   **Why:** Direct dependency; the resolution overrides transitive requests for an older axios and mirrors `dependencies.axios`. A range rather than an exact version, so patches land whenever the lockfile is re-resolved; it resolves to 1.22.0.
+-   **Fixes:** CVE-2025-62718, CVE-2026-42033/-42035/-42038/-42039/-42043/-42044, GHSA-gcfj-64vw-6mp9 (high, Node HTTP adapter reusing an inherited proxy after interceptor changes) — and transitively clears `follow-redirects@1.15.11` (CVE-2026-40895). The floor is 1.22.0: GHSA-26pv-57r2-4g6r (medium) is patched there and GHSA-6746-99mh-37fc (high) in 1.21.0. Patched by 1.20.0: GHSA-c29m-xwm3-cm6r, GHSA-mghh-pgcx-3jjj, GHSA-x97p-jq2g-jp4f, GHSA-3pq3-5fj3-cg6v, GHSA-542g-h47m-68v8, GHSA-m8m8-qj5v-23w3, GHSA-r4gj-5m52-g5wh (high), GHSA-vh66-26gq-q6x8, GHSA-9fr6-4gfg-395g, GHSA-j8rh-479h-cp32, GHSA-4hqw-qxg8-jxx2, GHSA-44g4-m2mj-wpvx (medium).
 -   **Runtime, not build-only.** Verified with the test suite, a production build, and a GET with query params and a JSON POST against a local server.
--   **Drop when:** no transitive consumer requests `axios < 1.20.0`. `@eyeseetea/d2-api` requests an older exact version, so removing this entry resolves axios _downwards_. Verify with `yarn why axios`.
+-   **Drop when:** no transitive consumer requests `axios < 1.22.0`. `@eyeseetea/d2-api` requests an older exact version, so removing this entry resolves axios _downwards_. Verify with `yarn why axios`.
 
-#### `qs: ^6.15.3`
+#### `qs: ^6.17.0`
 
 -   **Why:** `@eyeseetea/d2-api` requests `qs` at an older exact version and `request` requests an old range; without the pin both resolve _downwards_ into the advisories below. It also binds `url` through the browser polyfills. `@eyeseetea/d2-api` makes it **runtime**, so changes to it are verified with the test suite and a production build. `qs` is called directly in `src/presentation/widget/pages/Root.tsx` and `src/presentation/react/core/hooks/useQueryParams.ts`.
--   **Fixes:** SNYK-JS-QS-14724253 (high), GHSA-q8mj-m7cp-5q26 and GHSA-4mjr-xmp4-gh2g (medium), GHSA-x5fp-wj9c-mxmx (low). The floor admits 6.16.0, which the lockfile resolves to; a lockfile held below that would not cover the last two.
--   **Drop when:** every consumer requests `qs >= 6.16.0` natively. `@eyeseetea/d2-api` is the blocker. Verify with `yarn why qs`.
+-   **Fixes:** SNYK-JS-QS-14724253 (high), GHSA-q8mj-m7cp-5q26 and GHSA-4mjr-xmp4-gh2g (medium), GHSA-x5fp-wj9c-mxmx (low), GHSA-6pq8-jhm2-2vcw (medium, `<= 6.16.0`, the reason for the floor).
+-   **Drop when:** every consumer requests `qs >= 6.17.0` natively. `@eyeseetea/d2-api` is the blocker. Verify with `yarn why qs`.
 
 #### `diff: ^5.2.2`
 
@@ -98,11 +98,11 @@ Each pin below was verified against the tool or component that actually consumes
 -   **Fixes:** CVE-2026-32141 and CVE-2026-33228 (both high).
 -   **Drop when:** All three parents publish versions whose `flatted` range starts at `^3.4.0` or later. Verify with `yarn why flatted` — if every parent line shows `(via npm:^3.4.x)` or higher, the pin is redundant.
 
-#### `tar: ^7.5.10`
+#### `tar: ^7.5.24`
 
--   **Why:** `node-gyp` requests a `tar` range that resolves to a vulnerable release without this pin.
--   **Fixes:** GHSA-qffp-2rhf-9h96 (high).
--   **Drop when:** `node-gyp` updates to a version requesting `tar@^7.5.10` or later.
+-   **Why:** `@dhis2/cli-helpers-engine` requests `tar@^4.4.8` and `node-gyp` requests `^7.5.4`.
+-   **Fixes:** GHSA-qffp-2rhf-9h96, GHSA-ph3c-p786-j4rp (high, patched in 7.5.24) and the older advisories of the 4.x line. It does **not** clear the 8.x-only advisories; see "Known findings".
+-   **Drop when:** both consumers request `tar@^7.5.24` or later natively.
 
 #### `minimatch` per-parent (9 entries)
 
@@ -179,12 +179,12 @@ Each pin below was verified against the tool or component that actually consumes
 -   **Build/dev-tool chain only** — `node-gettext` converts PO/POT files during i18n generation and is never bundled.
 -   **Drop when:** `i18next-conv` requests `node-gettext@^3.0.1` or later natively, or drops it. Verify with `yarn why node-gettext`.
 
-#### `@dhis2/cli-app-scripts/vite: ^7.3.7`
+#### `@dhis2/cli-app-scripts/vite: ^7.3.8`
 
 -   **Why:** `@dhis2/cli-app-scripts@12.11.1` requests its own `vite` at `^5.2.9`, and there is no fix anywhere on the 5.x line. The floor is the application's own vite rather than the lowest patched 6.x: it collapses the tree onto a single vite and a single `esbuild` (0.28.x), where a 6.x floor kept a second vite whose `esbuild@0.25.x` the scanner kept reporting. Removing the entry drops this chain back to vite 5.x. Verified by running the commands that actually use this package — `yarn localize` and `yarn extract-pot` — which produce no content change beyond the generated file's timestamp.
--   **Fixes:** GHSA-fx2h-pf6j-xcff — `server.fs.deny` bypass via Windows alternate paths; GHSA-67mh-4wv8-2f99 against the bundled `esbuild`; GHSA-587h-7wmj-h5pm, GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw, GHSA-rq7h-c2jc-7f22 and GHSA-9jrq-w75r-8gcw, which affect both `<= 6.4.3` and `>= 7.0.0, <= 7.3.6` — the reason the floor is 7.3.7 and not 7.3.6.
+-   **Fixes:** GHSA-fx2h-pf6j-xcff — `server.fs.deny` bypass via Windows alternate paths; GHSA-67mh-4wv8-2f99 against the bundled `esbuild`; GHSA-587h-7wmj-h5pm, GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw, GHSA-rq7h-c2jc-7f22 and GHSA-9jrq-w75r-8gcw, which affect both `<= 6.4.3` and `>= 7.0.0, <= 7.3.6` — and GHSA-p4f5-76q4-ffq7 (critical, `< 7.3.8`), the reason for the floor.
 -   **Build/dev-tool chain only** — this vite instance serves the i18n commands and never builds the application.
--   **Drop when:** `@dhis2/cli-app-scripts` requests a vite range admitting 7.3.7 or later. Keep it aligned with the application's `vite` range when that one moves.
+-   **Drop when:** `@dhis2/cli-app-scripts` requests a vite range admitting 7.3.8 or later. Keep it aligned with the application's `vite` range when that one moves.
 
 #### `@dhis2/cli-helpers-engine` chain: `http-proxy-agent/@tootallnate/once`, `request/tough-cookie`, `request/form-data`, `latest-version/package-json`, `execa@npm:0.7.0/cross-spawn`
 
@@ -192,9 +192,16 @@ Each pin below was verified against the tool or component that actually consumes
 -   `request/tough-cookie: ^4.1.3` — `request@2.88.2` requests `tough-cookie@~2.5.0`, which cannot reach the 4.x fix line. The separate `jsdom` path already resolves to a patched 4.x on its own. **Fixes:** GHSA-72xf-g2v4-qvf3 (medium). `request` is deprecated and written against the tough-cookie 2 API, so this was checked rather than assumed: with the patched version installed, `request.jar()` still creates a jar, `request.cookie()` parses, and `getCookieString` round-trips the value. **Drop when:** the `request` chain leaves the tree — same condition as the `uuid` and `request` findings below, and the one thing that would remove several entries at once.
 -   `request/form-data: ^2.5.6` — `request@2.88.2` requests `form-data@~2.3.2`, which resolves to a vulnerable release; `request` has no later release, so its children are lifted directly. **Fixes:** GHSA-fjxv-7rqg-78g4 (critical) and GHSA-hmw2-7cc7-3qxx (high) — the floor has to clear both, and `^2.5.4` alone would still admit the range the second one covers. **Drop when:** the `request` chain leaves the tree. Verify with `yarn why form-data`.
 -   `latest-version/package-json: ^7.0.0` — `update-notifier@3.0.1` → `latest-version@5.1.0` requests `package-json@^6.3.0`, which requests `got@^9.6.0`; the fix is on 11.8.5 and the range cannot reach it. `package-json@7.0.0` is still CommonJS and declares `got@^11.8.2` itself, so got 11 arrives through a parent written for it. **Fixes:** GHSA-pfrx-2q88-qq97 (medium). Verified by calling `latestVersion()` directly against the real registry, not only loading the module — the direct alternative, `package-json/got: ^11.8.5`, loads but breaks every call; see "Rejected pins". **Drop when:** `latest-version` requests `package-json >= 7` natively, or the `update-notifier` chain leaves the tree.
--   `execa@npm:0.7.0/cross-spawn: ^6.0.6` — `update-notifier@3.0.1` → `boxen@3.2.0` → `term-size@1.2.0` requests `execa@^0.7.0`, which requests `cross-spawn@^5.0.1`. GHSA-3xgq-45jj-v275 is patched at 6.0.6 and 7.0.5, nothing on 5.x. The versioned-parent form is required: `execa@5.1.1` is also in the tree (via the bundled jest chain) and declares `^7.0.3`, so a parent-name `execa/cross-spawn` entry would drag it below its own range. **Fixes:** GHSA-3xgq-45jj-v275 (high) — ReDoS in argument escaping. `term-size` only runs fixed commands (its own vendored binaries, `resize -u`, `tput cols`/`tput lines`); no external argument reaches `cross-spawn` on this path. Verified with `yarn why cross-spawn -R`: `execa@0.7.0` resolves `cross-spawn` to 6.0.6, and the unrelated `cross-spawn@7.0.6` copies (eslint, jest's `execa@5.1.1`, `archiver`'s `glob`) are untouched. **Drop when:** `term-size@1.x` leaves the tree, which happens when `@dhis2/cli-helpers-engine` moves off `update-notifier@3`.
+-   `execa@npm:0.7.0/cross-spawn: ^6.0.8` — `update-notifier@3.0.1` → `boxen@3.2.0` → `term-size@1.2.0` requests `execa@^0.7.0`, which requests `cross-spawn@^5.0.1`. The fixes exist on 6.x and 7.x, nothing on 5.x. The versioned-parent form is required: `execa@5.1.1` is also in the tree (via the bundled jest chain) and declares `^7.0.3`, so a parent-name `execa/cross-spawn` entry would drag it below its own range. **Fixes:** GHSA-3xgq-45jj-v275 (high), GHSA-ghv9-86vm-4v8m (critical), GHSA-w3gc-668g-rf8f and GHSA-m6qr-m48x-3xhh (high); the floor is the highest patched version, 6.0.8. `term-size` only runs fixed commands (its own vendored binaries, `resize -u`, `tput cols`/`tput lines`); no external argument reaches `cross-spawn` on this path. Verified with `yarn why cross-spawn -R`: `execa@0.7.0` resolves `cross-spawn` to 6.0.10, and the unrelated `cross-spawn@7.1.2` copies (eslint, jest's `execa@5.1.1`, `archiver`'s `glob`) are untouched. **Drop when:** `term-size@1.x` leaves the tree, which happens when `@dhis2/cli-helpers-engine` moves off `update-notifier@3`.
 
 All five above exist only because this project uses `@dhis2/cli-app-scripts` for exactly two scripts, `extract-pot` and `localize`. Replacing it would retire all five and the `uuid`/`request` findings below; that is a dependency decision, tracked outside this repository, not made here.
+
+#### `renderkid/css-select: ^7.0.0` and `renderkid/htmlparser2: ^12.0.0`
+
+-   **Why:** `renderkid@3.0.0`, the latest release, requests `css-select@^4` and `htmlparser2@^6`, which bring `domutils@2`. The fix for `domutils` is only on 4.1.0. Reached through `@dhis2/cli-app-scripts` → `html-webpack-plugin` → `pretty-error` → `renderkid`. Both parents are lifted so they pull `domutils@4` themselves.
+-   **Fixes:** GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr (high), GHSA-5pwf-qwq7-cwxj, GHSA-f3vc-4w2g-4762 and GHSA-pvqx-4ghw-x6gp (medium); also removes `css-what@6` (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff, medium).
+-   **Build/dev-tool chain only.** Verified by rendering with `renderkid` (same output as with the old versions) and `pretty-error`. Both packages are ESM-only and are loaded with `require`, which needs Node 20.19 or later.
+-   **Drop when:** `renderkid` requests patched ranges, or `html-webpack-plugin` leaves the tree.
 
 ---
 
@@ -202,9 +209,11 @@ All five above exist only because this project uses `@dhis2/cli-app-scripts` for
 
 Tried, verified to break a consumer, and reverted. Recorded so nobody re-tries them.
 
-| Pin attempted               | What broke                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `package-json/got: ^11.8.5` | Loads cleanly, then every lookup fails: `package-json@6.5.0` calls `got` with `{ json: true }`, which got 9 (what `package-json@6.5.0` was written against) reads as "parse the response" and got 11 reads as "send a JSON body" — `RequestError: The GET method cannot be used with a body`. Loading the module is not enough to catch this; it takes calling the code path that uses the package. Use `latest-version/package-json: ^7.0.0` instead, which lifts the parent to a release written for got 11. |
+| Pin attempted                 | What broke                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package-json/got: ^11.8.5`   | Loads cleanly, then every lookup fails: `package-json@6.5.0` calls `got` with `{ json: true }`, which got 9 (what `package-json@6.5.0` was written against) reads as "parse the response" and got 11 reads as "send a JSON body" — `RequestError: The GET method cannot be used with a body`. Loading the module is not enough to catch this; it takes calling the code path that uses the package. Use `latest-version/package-json: ^7.0.0` instead, which lifts the parent to a release written for got 11. |
+| `css-select/domutils: ^4.1.0` | `renderkid` throws `adapter.isTag is not a function`: `css-select@4` reads helpers that `domutils` 4 no longer exports. Lint, tests and build stay green.                                                                                                                                                                                                                                                                                                                                                      |
+| `tar: ^8.0.2`                 | `tar` 8 is built on web streams, and both consumers use it as a Node stream: `node-gyp@12` inside a `pipeline` when it downloads headers, `@dhis2/cli-helpers-engine` with `.pipe()`. Extracting from a file still works, so test the stream path.                                                                                                                                                                                                                                                             |
 
 ---
 
@@ -213,6 +222,13 @@ Tried, verified to break a consumer, and reverted. Recorded so nobody re-tries t
 Recorded here rather than in `resolutions` because **no version resolves them**. Check code scanning, filtered to `OWASP Dependency-Track (yarn4)` and `is:open`, for the current count rather than this file — a number written here goes stale on the next scan.
 
 ⚠️ **The scanner's severity badge can sit a notch away from the advisory's own rating, in both directions.** `uuid` shows high against a GHSA that GitHub rates medium; `elliptic` shows medium against one rated low. Read the badge as the gate's number, not as the advisory's.
+
+#### `tar@7.5.x`: advisories fixed only on 8.x
+
+-   **Chain:** `@dhis2/cli-app-scripts` → `@dhis2/cli-helpers-engine` → `tar`, and `node-gyp` → `tar`.
+-   **Why it cannot be fixed:** the patched line, 8.x, breaks both consumers (see "Rejected pins"). `node-gyp@13.2.0` moves to `tar@^8`, but it needs Node `^22.22.2`; `cli-helpers-engine@3.2.2`, its latest release, would still need 7.x or a patch.
+-   **Impact:** build/dev-tool chain only, never bundled. Install scripts are disabled, and the two i18n scripts do not extract archives.
+-   **Revisit when:** `cli-helpers-engine` leaves the tree or supports `tar` 8.
 
 #### `uuid@3.4.0`: GHSA-w5hq-g745-h8pq
 
