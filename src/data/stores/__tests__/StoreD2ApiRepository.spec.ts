@@ -51,6 +51,20 @@ describe("StoreD2ApiRepository", () => {
             expect(writes).toContain(`datastore save ${JSON.stringify(store)}`);
         });
 
+        it("should save the store in the data store without its sharing", async () => {
+            const { repository, writes } = givenAStoreRepository();
+            const sharedStore = Store.restore({
+                ...storeData,
+                publicAccess: "r-------",
+                userAccesses: [],
+                userGroupAccesses: [],
+            });
+
+            await repository.save(sharedStore);
+
+            expect(writes).toEqual([`datastore save ${JSON.stringify(storeData)}`]);
+        });
+
         it("creates a private route that carries the token, before saving the store", async () => {
             const { repository, writes, postedRoutes } = givenAStoreRepository();
 
@@ -123,9 +137,15 @@ describe("StoreD2ApiRepository", () => {
     });
 
     describe("setDefault", () => {
-        it("marks only that store as default and never saves a token", async () => {
+        it("should mark only that store as default, without saving tokens or sharing", async () => {
             const other: StoreData = { ...storeData, id: "store02", default: true, token: "ghp_legacy" };
-            const { repository, writes } = givenAStoreRepository({ storedStores: [storeData, other] });
+            const sharedStoreData: StoreData = {
+                ...storeData,
+                publicAccess: "r-------",
+                userAccesses: [],
+                userGroupAccesses: [],
+            };
+            const { repository, writes } = givenAStoreRepository({ storedStores: [sharedStoreData, other] });
 
             await repository.setDefault("store01");
 

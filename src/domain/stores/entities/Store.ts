@@ -2,11 +2,13 @@ import { generateUid } from "d2/uid";
 import _ from "lodash";
 import i18n from "../../../utils/i18n";
 import { Either } from "../../common/entities/Either";
+import { Sharing } from "../../common/entities/Ref";
 import { Id } from "../../common/entities/Schemas";
 import { Struct } from "../../common/entities/Struct";
 import { ModelValidation, validateModel, ValidationError } from "../../common/entities/Validations";
 
-export interface StoreData {
+// The sharing says who can use and manage a store. It is missing when it is not known, and then saving must not change it
+export interface StoreData extends Partial<Sharing> {
     id: Id;
     token?: string;
     account: string;
@@ -27,6 +29,9 @@ const connectionValidations: ModelValidation[] = [
 
 const tokenValidation: ModelValidation = { property: "token", alias: "GitHub token", validation: "hasText" };
 
+// A new store can only be used by its creator until they share it
+const privateSharing: Sharing = { publicAccess: "--------", userAccesses: [], userGroupAccesses: [] };
+
 // The name rules of GitHub. "_" is accepted in accounts for the ones managed by an enterprise
 const connectionFormats = [
     { property: "account", alias: "GitHub account", pattern: /^[A-Za-z0-9_-]{1,39}$/ },
@@ -44,7 +49,10 @@ export class Store extends Struct<StoreData>() {
     }
 
     static createNew(draft: Omit<StoreDraft, "id">): Either<ValidationError[], Store> {
-        return Store.build({ ...draft, id: generateUid() }, [tokenValidation, ...connectionValidations]);
+        return Store.build({ ...privateSharing, ...draft, id: generateUid() }, [
+            tokenValidation,
+            ...connectionValidations,
+        ]);
     }
 
     // An empty token means keeping the one already saved for the store

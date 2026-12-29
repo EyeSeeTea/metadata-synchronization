@@ -46,7 +46,7 @@ export class StoreD2ApiRepository implements StoreRepository {
         if (store.token) await this.saveRoute(store, store.token);
 
         const storageClient = await this.getStorageClient();
-        await storageClient.saveObjectInCollection(Namespace.STORES, store.toData());
+        await storageClient.saveObjectInCollection(Namespace.STORES, this.toStoredData(store));
     }
 
     public async getDefault(): Promise<Store | undefined> {
@@ -56,10 +56,15 @@ export class StoreD2ApiRepository implements StoreRepository {
 
     public async setDefault(id: string): Promise<void> {
         const stores = await this.list();
-        const newStores = stores.map(store => store.withDefault(store.id === id).toData());
+        const newStores = stores.map(store => this.toStoredData(store.withDefault(store.id === id)));
 
         const storageClient = await this.getStorageClient();
         await storageClient.saveObject(Namespace.STORES, newStores);
+    }
+
+    // The sharing of a store belongs to its route, so it is never persisted in the data store
+    private toStoredData(store: Store): StoreData {
+        return _.pick(store.toData(), ["id", "account", "repository", "branch", "basePath", "default", "deleted"]);
     }
 
     private async saveRoute(store: Store, token: string): Promise<void> {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Sharing } from "../../../common/entities/Ref";
 import { Store, StoreDraft } from "../Store";
 
 const draft: StoreDraft = {
@@ -8,12 +9,24 @@ const draft: StoreDraft = {
     default: false,
 };
 
+const sharing: Sharing = {
+    publicAccess: "r-------",
+    userAccesses: [{ id: "user01", displayName: "User", access: "r-------" }],
+    userGroupAccesses: [{ id: "group01", displayName: "Group", access: "rw------" }],
+};
+
 describe("Store.createNew", () => {
     it("builds a store with a new id and its token", () => {
         const store = Store.createNew(draft).getOrThrow();
 
         expect(store).toMatchObject({ account: "EyeSeeTea", repository: "metadata-store", token: "ghp_secret" });
         expect(store.id).not.toBe("");
+    });
+
+    it("should be private until it is shared", () => {
+        const store = Store.createNew(draft).getOrThrow();
+
+        expect(store.toData()).toMatchObject({ publicAccess: "--------", userAccesses: [], userGroupAccesses: [] });
     });
 
     it("trims the token", () => {
@@ -43,6 +56,22 @@ describe("Store.createExisting", () => {
 
         expect(store.id).toBe("store01");
         expect(store.token).toBeUndefined();
+    });
+
+    it("should keep the sharing it is given", () => {
+        const store = Store.createExisting({ ...draft, ...sharing, id: "store01" }).getOrThrow();
+
+        expect(store.toData()).toMatchObject(sharing);
+    });
+
+    it("should not make up a sharing when it is not known", () => {
+        const store = Store.createExisting({ ...draft, id: "store01" }).getOrThrow();
+
+        expect([store.publicAccess, store.userAccesses, store.userGroupAccesses]).toEqual([
+            undefined,
+            undefined,
+            undefined,
+        ]);
     });
 
     it("still needs its account and repository", () => {
@@ -121,6 +150,9 @@ describe("a store", () => {
             account: "EyeSeeTea",
             repository: "metadata-store",
             default: false,
+            publicAccess: "--------",
+            userAccesses: [],
+            userGroupAccesses: [],
         });
     });
 });

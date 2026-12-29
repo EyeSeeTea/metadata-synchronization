@@ -23,11 +23,13 @@ export interface IdentifiableRef extends NamedRef {
     level?: number;
 }
 
-export interface SharedRef extends DatedRef {
+export interface Sharing {
     publicAccess: string;
     userAccesses: SharingSetting[];
     userGroupAccesses: SharingSetting[];
 }
+
+export type SharedRef = DatedRef & Sharing;
 
 export function updateObject<T extends Ref>(objects: T[], object: T): T[] {
     const exists = !!objects.find(o => object.id === o.id);
