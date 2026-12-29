@@ -93,8 +93,34 @@ describe("RoutesD2Api", () => {
         });
     });
 
+    describe("saveSharing", () => {
+        // Any update of the route without its auth wipes the stored secret, so only the sharing API may be used
+        it("should write only the sharing of the route, without updating the route", async () => {
+            const { routes, writes, sharings } = givenARoutesApiWithRoutes([{ id: "routeId", name: "Route" }]);
+
+            await routes.saveSharing("routeId", {
+                external: false,
+                owner: "ownerId",
+                public: "--------",
+                users: { userId: { id: "userId", displayName: "User", access: "r-------" } },
+                userGroups: { groupId: { id: "groupId", displayName: "Group", access: "rw------" } },
+            });
+
+            expect(writes).toEqual(["POST sharing route routeId"]);
+            expect(sharings).toEqual([
+                {
+                    publicAccess: "--------",
+                    externalAccess: false,
+                    userAccesses: [{ id: "userId", displayName: "User", access: "r-------" }],
+                    userGroupAccesses: [{ id: "groupId", displayName: "Group", access: "rw------" }],
+                },
+            ]);
+        });
+    });
+
     function givenARoutesApiWithRoutes(storedRoutes: StoredRoute[]) {
         const writes: string[] = [];
+        const sharings: unknown[] = [];
         const server = startDhis({ urlPrefix: baseUrl });
         servers.push(server);
 
@@ -115,9 +141,16 @@ describe("RoutesD2Api", () => {
             return { status: "OK" };
         });
 
+        server.post("/sharing", async (_schema, request) => {
+            const { type, id } = request.queryParams;
+            writes.push(`POST sharing ${type} ${id}`);
+            sharings.push(JSON.parse(request.requestBody).object);
+            return { status: "OK" };
+        });
+
         const localInstance = Instance.build({ url: baseUrl, name: "Local", version: "2.43", type: "local" });
         const routes = new RoutesD2Api(getD2APiFromInstance(localInstance));
 
-        return { routes, writes };
+        return { routes, writes, sharings };
     }
 });

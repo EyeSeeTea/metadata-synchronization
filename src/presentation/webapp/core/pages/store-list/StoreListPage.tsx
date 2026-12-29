@@ -1,8 +1,10 @@
 import { Icon } from "@material-ui/core";
 import {
     ConfirmationDialog,
+    MetaObject,
     ObjectsTable,
     ObjectsTableDetailField,
+    ShareUpdate,
     TableAction,
     TableColumn,
     TableSelection,
@@ -12,9 +14,11 @@ import {
 } from "@eyeseetea/d2-ui-components";
 import React, { useEffect, useState } from "react";
 import { useHistory } from "react-router-dom";
-import { StoreData } from "../../../../../domain/stores/entities/Store";
+import { Store, StoreData } from "../../../../../domain/stores/entities/Store";
+import { User } from "../../../../../domain/user/entities/User";
 import i18n from "../../../../../utils/i18n";
 import PageHeader from "../../../../react/core/components/page-header/PageHeader";
+import { SharingDialog } from "../../../../react/core/components/sharing-dialog/SharingDialog";
 import { getStoreErrorMessage } from "../../../../react/core/components/store-creation/storeErrors";
 import { useAppContext } from "../../../../react/core/contexts/AppContext";
 import SettingsInputAntenaIcon from "@material-ui/icons/SettingsInputAntenna";
@@ -26,9 +30,11 @@ export const StoreListPage: React.FC = () => {
     const [rows, setRows] = useState<StoreData[]>([]);
     const [toDelete, setToDelete] = useState<string[]>([]);
     const [objectsTableKey, setObjectsTableKey] = useState(Math.random());
+    const [user, setUser] = useState<User>();
+    const [storeToShare, setStoreToShare] = useState<StoreData>();
 
     const loading = useLoading();
-    const { compositionRoot } = useAppContext();
+    const { api, compositionRoot } = useAppContext();
     const getStores = compositionRoot.store.list;
     const deleteStore = compositionRoot.store.delete;
     const setStoreAsDefault = compositionRoot.store.setAsDefault;
@@ -36,6 +42,10 @@ export const StoreListPage: React.FC = () => {
     useEffect(() => {
         getStores().then(setRows);
     }, [getStores, objectsTableKey]);
+
+    useEffect(() => {
+        compositionRoot.user.current().then(setUser);
+    }, [compositionRoot.user]);
 
     const backHome = () => history.push("/dashboard");
 
@@ -77,6 +87,48 @@ export const StoreListPage: React.FC = () => {
         loading.reset();
     };
 
+    // Read again, not taken from the list: somebody else may have changed the sharing since it was loaded
+    const openSharingSettings = async (id: string) => setStoreToShare(await compositionRoot.store.get(id));
+
+    //TODO: create a use case for this api call
+    const onSearchRequest = (key: string) => api.sharing.search({ key }).getData();
+
+    const onSharingChanged = async (changes: ShareUpdate) => {
+        if (!storeToShare) return;
+
+        const sharedStore = { ...storeToShare, ...changes };
+        setStoreToShare(sharedStore);
+
+        try {
+            const result = await compositionRoot.store.update(sharedStore, false);
+            result.match({
+                error: error => showSharingError(sharedStore.id, getStoreErrorMessage(error)),
+                success: () => setObjectsTableKey(Math.random()),
+            });
+        } catch (error) {
+            console.error(error);
+            showSharingError(
+                sharedStore.id,
+                i18n.t("The sharing settings could not be saved. Please check your permissions")
+            );
+        }
+    };
+
+    // The dialog goes back to what is saved, or closes if that cannot be read. A closed one is not reopened
+    const showSharingError = async (id: string, message: string) => {
+        snackbar.error(message);
+
+        const savedStore = await compositionRoot.store.get(id).catch(() => undefined);
+        setStoreToShare(current => (current ? savedStore : current));
+    };
+
+    const buildSharingMeta = (store: StoreData): MetaObject => ({
+        meta: { allowPublicAccess: true, allowExternalAccess: false },
+        object: { ...store, name: `${store.account}/${store.repository}` },
+    });
+
+    const sharingMeta = storeToShare && buildSharingMeta(storeToShare);
+
     const updateTable = ({ selection }: TableState<StoreData>) => {
         setSelection(selection);
     };
@@ -93,6 +145,16 @@ export const StoreListPage: React.FC = () => {
         setToDelete([]);
         loading.reset();
     };
+
+    const verifyUserCanEdit = (stores: StoreData[]) => {
+        if (!user) return false;
+
+        return stores.every(store => Store.restore(store).hasPermissions("write", user));
+    };
+
+    // A store without a visible route has no sharing to change
+    const verifyUserCanShare = (stores: StoreData[]) =>
+        verifyUserCanEdit(stores) && stores.every(store => store.publicAccess !== undefined);
 
     const columns: TableColumn<StoreData>[] = [
         { name: "id", text: i18n.t("Id"), sortable: true, hidden: true },
@@ -126,6 +188,7 @@ export const StoreListPage: React.FC = () => {
             onClick: (ids: string[]) => handleEditStore(ids[0]),
             primary: true,
             icon: <Icon>edit</Icon>,
+            isActive: verifyUserCanEdit,
         },
         {
             name: "delete",
@@ -133,6 +196,15 @@ export const StoreListPage: React.FC = () => {
             multiple: true,
             onClick: setToDelete,
             icon: <Icon>delete</Icon>,
+            isActive: verifyUserCanEdit,
+        },
+        {
+            name: "sharingSettings",
+            text: i18n.t("Sharing settings"),
+            multiple: false,
+            onClick: (ids: string[]) => openSharingSettings(ids[0]),
+            icon: <Icon>share</Icon>,
+            isActive: verifyUserCanShare,
         },
         {
             name: "setAsDefault",
@@ -179,6 +251,21 @@ export const StoreListPage: React.FC = () => {
                             : ""
                     }
                     saveText={i18n.t("Ok")}
+                />
+            )}
+
+            {sharingMeta && (
+                <SharingDialog
+                    isOpen={true}
+                    showOptions={{ title: false, dataSharing: false }}
+                    title={i18n.t("Sharing settings for {{name}}", {
+                        name: sharingMeta.object.name,
+                        interpolation: { escapeValue: false }, // the name has a "/", and React already escapes
+                    })}
+                    meta={sharingMeta}
+                    onCancel={() => setStoreToShare(undefined)}
+                    onChange={onSharingChanged}
+                    onSearch={onSearchRequest}
                 />
             )}
         </React.Fragment>

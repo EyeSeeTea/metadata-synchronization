@@ -9,10 +9,14 @@ const store: StoreData = {
     account: "EyeSeeTea",
     repository: "metadata-store",
     default: false,
+    publicAccess: "--------",
+    userAccesses: [{ id: "user01", displayName: "User", access: "r-------" }],
+    userGroupAccesses: [],
+    user: { id: "admin01", name: "Admin" },
 };
 
 describe("SynchronizationReport.getResultsForSave", () => {
-    it("keeps a store origin without its token", () => {
+    it("should keep a store origin without its token, its sharing or its creator", () => {
         const report = givenAReportWithOrigin(store);
 
         const [saved] = report.getResultsForSave();

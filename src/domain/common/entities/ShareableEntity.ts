@@ -1,8 +1,8 @@
 import _ from "lodash";
-import { SharedRef } from "./Ref";
+import { Sharing } from "./Ref";
 import { User } from "../../user/entities/User";
 
-export class ShareableEntity<T extends SharedRef> {
+export class ShareableEntity<T extends Partial<Sharing>> {
     constructor(protected data: T) {}
 
     public hasPermissions(permission: "read" | "write", currentUser: User) {

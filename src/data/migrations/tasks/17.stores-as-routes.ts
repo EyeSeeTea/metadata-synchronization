@@ -33,10 +33,9 @@ export default migration;
 
 async function saveRoute(routes: RoutesD2Api, store: StoreData, token: string): Promise<void> {
     const existingRoute = await routes.get(store.id);
-    const route = buildGithubStoreRoute(store, token);
 
     // Keep the sharing an administrator may have set on the route
-    await routes.upsert(existingRoute ? { ...route, sharing: existingRoute.sharing } : route);
+    await routes.upsert(buildGithubStoreRoute(store, token, existingRoute?.sharing));
 }
 
 async function moveStoreTokensToRoutes(storage: AppStorage, routes: RoutesD2Api): Promise<void> {

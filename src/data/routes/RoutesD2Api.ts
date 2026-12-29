@@ -1,6 +1,6 @@
 import { Id } from "../../domain/common/entities/Schemas";
 import { D2Api } from "../../types/d2-api";
-import { D2Route } from "../instance/D2Route";
+import { D2ObjectSharing, D2Route } from "../instance/D2Route";
 
 /**
  * Thin client over the DHIS2 /routes endpoint, shared by everything the app stores as a Route.
@@ -38,6 +38,21 @@ export class RoutesD2Api {
         } else {
             await this.api.post("/routes", {}, route).getData();
         }
+    }
+
+    // Writes through the sharing API, which keeps the credentials of the route (an update without them drops them)
+    async saveSharing(id: Id, sharing: D2ObjectSharing): Promise<void> {
+        await this.api.sharing
+            .post(
+                { type: "route", id },
+                {
+                    publicAccess: sharing.public,
+                    externalAccess: sharing.external,
+                    userAccesses: Object.values(sharing.users),
+                    userGroupAccesses: Object.values(sharing.userGroups),
+                }
+            )
+            .getData();
     }
 
     async delete(id: Id): Promise<void> {

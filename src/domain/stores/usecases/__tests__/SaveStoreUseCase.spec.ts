@@ -68,7 +68,7 @@ describe("SaveStoreUseCase", () => {
 
             expect(result.isSuccess()).toBe(true);
             expect(validatedStores[0]?.token).toBeUndefined();
-            expect(savedStores).toEqual([{ ...savedStoreData, repository: "other-repo" }]);
+            expect(savedStores.map(store => store.toData())).toEqual([{ ...savedStoreData, repository: "other-repo" }]);
         });
 
         it("does not save anything when the validation fails", async () => {
@@ -158,6 +158,15 @@ describe("SaveStoreUseCase", () => {
 
             await expect(useCase.execute({ ...savedStoreData, token: "" })).rejects.toThrow("save failed");
         });
+    });
+
+    it("should save the store with the sharing it is given", async () => {
+        const sharing = { publicAccess: "r-------", userAccesses: [], userGroupAccesses: [] };
+        const { useCase, savedStores } = givenASaveStoreUseCase({ currentStores: [savedStore] });
+
+        await useCase.execute({ ...savedStoreData, ...sharing });
+
+        expect(savedStores).toEqual([expect.objectContaining(sharing)]);
     });
 });
 

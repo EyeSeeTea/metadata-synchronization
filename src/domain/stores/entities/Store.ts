@@ -2,11 +2,15 @@ import { generateUid } from "d2/uid";
 import _ from "lodash";
 import i18n from "../../../utils/i18n";
 import { Either } from "../../common/entities/Either";
+import { NamedRef, Sharing } from "../../common/entities/Ref";
 import { Id } from "../../common/entities/Schemas";
-import { Struct } from "../../common/entities/Struct";
+import { ShareableEntity } from "../../common/entities/ShareableEntity";
+import { SharingSetting } from "../../common/entities/SharingSetting";
 import { ModelValidation, validateModel, ValidationError } from "../../common/entities/Validations";
 
-export interface StoreData {
+// The sharing says who can use and manage a store. It is missing when it is not known, and then saving must not change it.
+// The user is who created it, who can always use and manage it
+export interface StoreData extends Partial<Sharing> {
     id: Id;
     token?: string;
     account: string;
@@ -27,6 +31,9 @@ const connectionValidations: ModelValidation[] = [
 
 const tokenValidation: ModelValidation = { property: "token", alias: "GitHub token", validation: "hasText" };
 
+// A new store can only be used by its creator until they share it
+const privateSharing: Sharing = { publicAccess: "--------", userAccesses: [], userGroupAccesses: [] };
+
 // The name rules of GitHub. "_" is accepted in accounts for the ones managed by an enterprise
 const connectionFormats = [
     { property: "account", alias: "GitHub account", pattern: /^[A-Za-z0-9_-]{1,39}$/ },
@@ -36,15 +43,43 @@ const connectionFormats = [
 /**
  * A store is a GitHub repository where packages are published. It cannot be built without its account
  * and repository, and a new one cannot exist without a token. The token is only an input: a store that
- * is read back never carries it.
+ * is read back never carries it. A store whose sharing is not known can only be managed by a global admin.
  */
-export class Store extends Struct<StoreData>() {
+export class Store extends ShareableEntity<StoreData> {
+    public readonly id: Id;
+    public readonly token?: string;
+    public readonly account: string;
+    public readonly repository: string;
+    public readonly branch?: string;
+    public readonly basePath?: string;
+    public readonly default: boolean;
+    public readonly deleted?: boolean;
+    public readonly publicAccess?: string;
+    public readonly userAccesses?: SharingSetting[];
+    public readonly userGroupAccesses?: SharingSetting[];
+    public readonly user?: NamedRef;
+
     private constructor(data: StoreData) {
         super(data);
+        this.id = data.id;
+        this.token = data.token;
+        this.account = data.account;
+        this.repository = data.repository;
+        this.branch = data.branch;
+        this.basePath = data.basePath;
+        this.default = data.default;
+        this.deleted = data.deleted;
+        this.publicAccess = data.publicAccess;
+        this.userAccesses = data.userAccesses;
+        this.userGroupAccesses = data.userGroupAccesses;
+        this.user = data.user;
     }
 
     static createNew(draft: Omit<StoreDraft, "id">): Either<ValidationError[], Store> {
-        return Store.build({ ...draft, id: generateUid() }, [tokenValidation, ...connectionValidations]);
+        return Store.build({ ...privateSharing, ...draft, id: generateUid() }, [
+            tokenValidation,
+            ...connectionValidations,
+        ]);
     }
 
     // An empty token means keeping the one already saved for the store
@@ -65,12 +100,12 @@ export class Store extends Struct<StoreData>() {
     }
 
     withDefault(isDefault: boolean): Store {
-        return this._update({ default: isDefault });
+        return new Store({ ...this.data, default: isDefault });
     }
 
     // What leaves the domain or gets persisted: plain data that never carries the token
     toData(): StoreData {
-        return _.omit(this._getAttributes(), "token");
+        return _.omit(this.data, "token");
     }
 
     private static build(
