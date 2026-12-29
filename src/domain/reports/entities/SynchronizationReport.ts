@@ -95,7 +95,7 @@ export class SynchronizationReport implements SynchronizationReportData {
         return (this.results || []).map(({ payload: _payload, instance, origin, ...rest }) => {
             const originValue =
                 origin && isStoreSource(origin)
-                    ? _.omit(origin, ["token", "publicAccess", "userAccesses", "userGroupAccesses"])
+                    ? _.omit(origin, ["token", "publicAccess", "userAccesses", "userGroupAccesses", "user"])
                     : origin && (origin as PublicInstance).name
                     ? { id: origin.id, name: (origin as PublicInstance).name }
                     : undefined;

@@ -10,7 +10,7 @@ import { Namespace } from "../storage/Namespaces";
 import { buildGithubStoreRoute, buildStoreRouteSharing } from "./StoreRoute";
 
 /**
- * The token and the sharing of a store live only in its DHIS2 Route, never in the data store.
+ * The token, the sharing and the creator of a store live only in its DHIS2 Route, never in the data store.
  * Stores saved by older versions may still carry it, so it is dropped on every read and write.
  */
 export class StoreD2ApiRepository implements StoreRepository {
@@ -69,7 +69,7 @@ export class StoreD2ApiRepository implements StoreRepository {
         await storageClient.saveObject(Namespace.STORES, newStores);
     }
 
-    // The sharing of a store belongs to its route, so it is never persisted in the data store
+    // The sharing and the creator of a store belong to its route, so they are never persisted in the data store
     private toStoredData(store: Store): StoreData {
         return _.pick(store.toData(), ["id", "account", "repository", "branch", "basePath", "default", "deleted"]);
     }
@@ -110,6 +110,7 @@ export class StoreD2ApiRepository implements StoreRepository {
             publicAccess: route.sharing.public,
             userAccesses: Object.values(route.sharing.users),
             userGroupAccesses: Object.values(route.sharing.userGroups),
+            user: route.user,
         });
     }
 

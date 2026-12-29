@@ -29,8 +29,11 @@ const newAccesses = {
     userGroupAccesses: [{ id: "group01", displayName: "Group", access: "rw------" }],
 };
 
+const creator = { id: "admin01", name: "Admin" };
+
 const sharedRoute = {
     ...buildGithubStoreRoute(store, "ghp_old"),
+    user: creator,
     sharing: {
         external: false,
         owner: "admin01",
@@ -54,15 +57,15 @@ describe("StoreD2ApiRepository", () => {
         });
     });
 
-    describe("reading the sharing", () => {
-        it("should return each store with the sharing of its own route", async () => {
+    describe("reading the sharing and the creator", () => {
+        it("should return each store with the sharing and the creator of its own route", async () => {
             const withoutRoute: StoreData = { ...storeData, id: "store02" };
             const { repository } = givenAStoreRepository({
                 storedStores: [withoutRoute, storeData],
                 routes: [sharedRoute],
             });
 
-            const shared = Store.restore({ ...storeData, ...routeAccesses });
+            const shared = Store.restore({ ...storeData, ...routeAccesses, user: creator });
             expect(await repository.list()).toEqual([Store.restore(withoutRoute), shared]);
             expect(await repository.getById("store01")).toEqual(shared);
         });
@@ -76,6 +79,14 @@ describe("StoreD2ApiRepository", () => {
 
             expect(writes).toEqual(["sharing POST store01", `datastore save ${JSON.stringify(storeData)}`]);
             expect(savedSharings).toEqual([{ ...newAccesses, externalAccess: false }]);
+        });
+
+        it("should not persist the creator in the data store", async () => {
+            const { repository, writes } = givenAStoreRepository({ routes: [sharedRoute] });
+
+            await repository.save(Store.restore({ ...storeData, ...routeAccesses, user: creator }));
+
+            expect(writes).toEqual([`datastore save ${JSON.stringify(storeData)}`]);
         });
 
         it("should not write the sharing when nobody gains or loses access", async () => {

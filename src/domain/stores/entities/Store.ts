@@ -2,12 +2,15 @@ import { generateUid } from "d2/uid";
 import _ from "lodash";
 import i18n from "../../../utils/i18n";
 import { Either } from "../../common/entities/Either";
-import { Sharing } from "../../common/entities/Ref";
+import { NamedRef, Sharing } from "../../common/entities/Ref";
 import { Id } from "../../common/entities/Schemas";
+import { hasPermissions } from "../../common/entities/ShareableEntity";
 import { Struct } from "../../common/entities/Struct";
 import { ModelValidation, validateModel, ValidationError } from "../../common/entities/Validations";
+import { User } from "../../user/entities/User";
 
-// The sharing says who can use and manage a store. It is missing when it is not known, and then saving must not change it
+// The sharing says who can use and manage a store. It is missing when it is not known, and then saving must not change it.
+// The user is who created it, who can always use and manage it
 export interface StoreData extends Partial<Sharing> {
     id: Id;
     token?: string;
@@ -17,6 +20,7 @@ export interface StoreData extends Partial<Sharing> {
     basePath?: string;
     default: boolean;
     deleted?: boolean;
+    user?: NamedRef;
 }
 
 // What a form can hold while it is being filled: it may not be a valid store yet
@@ -70,6 +74,11 @@ export class Store extends Struct<StoreData>() {
         const key = ({ account, repository }: Store) => `${account}/${repository}`.toLowerCase();
 
         return key(this) === key(other);
+    }
+
+    // A store whose sharing is not known can only be managed by a global admin
+    hasPermissions(permission: "read" | "write", currentUser: User): boolean {
+        return hasPermissions(this, permission, currentUser);
     }
 
     withDefault(isDefault: boolean): Store {

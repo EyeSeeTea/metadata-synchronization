@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Sharing } from "../../../common/entities/Ref";
+import { User } from "../../../user/entities/User";
 import { Store, StoreDraft } from "../Store";
 
 const draft: StoreDraft = {
@@ -156,6 +157,66 @@ describe("a store", () => {
         });
     });
 });
+
+describe("Store.hasPermissions", () => {
+    const creator = { id: "creator01", name: "Creator" };
+    const privateStore = { id: "store01", account: "EyeSeeTea", repository: "repo", default: false, user: creator };
+    const sharedStore = Store.restore({ ...privateStore, ...sharing });
+
+    it("should let the creator manage a private store", () => {
+        const store = Store.restore({ ...privateStore, publicAccess: "--------" });
+
+        expect(store.hasPermissions("write", aUser({ id: "creator01" }))).toBe(true);
+    });
+
+    it("should only let read who has a read access", () => {
+        const reader = aUser({ id: "user01" });
+
+        expect(sharedStore.hasPermissions("read", reader)).toBe(true);
+        expect(sharedStore.hasPermissions("write", reader)).toBe(false);
+    });
+
+    it("should let write the members of a group with write access", () => {
+        const member = aUser({ userGroups: [{ id: "group01", name: "Group" }] });
+
+        expect(sharedStore.hasPermissions("write", member)).toBe(true);
+    });
+
+    it("should let write anyone when the public access allows it", () => {
+        const store = Store.restore({ ...privateStore, publicAccess: "rw------" });
+
+        expect(store.hasPermissions("write", aUser({}))).toBe(true);
+    });
+
+    it("should not let even the creator if they do not configure the app", () => {
+        const user = aUser({ id: "creator01", isAppConfigurator: false });
+
+        expect(sharedStore.hasPermissions("write", user)).toBe(false);
+    });
+
+    it("should only let a global admin manage a store whose sharing is not known", () => {
+        const store = Store.restore({ id: "store01", account: "EyeSeeTea", repository: "repo", default: false });
+
+        expect(store.hasPermissions("write", aUser({}))).toBe(false);
+        expect(store.hasPermissions("write", aUser({ isGlobalAdmin: true }))).toBe(true);
+    });
+});
+
+function aUser(user: Partial<User>): User {
+    return {
+        id: "other01",
+        name: "Other",
+        email: "",
+        username: "other",
+        userGroups: [],
+        organisationUnits: [],
+        dataViewOrganisationUnits: [],
+        isGlobalAdmin: false,
+        isAppConfigurator: true,
+        isAppExecutor: false,
+        ...user,
+    };
+}
 
 function propertiesWithError(result: ReturnType<typeof Store.createNew>): string[] {
     return result.match({ success: () => [], error: errors => errors.map(error => error.property) });
