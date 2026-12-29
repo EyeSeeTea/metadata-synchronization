@@ -27,6 +27,7 @@ export interface Sharing {
     publicAccess: string;
     userAccesses: SharingSetting[];
     userGroupAccesses: SharingSetting[];
+    user?: NamedRef; // who owns it
 }
 
 export type SharedRef = DatedRef & Sharing;

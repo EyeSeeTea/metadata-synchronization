@@ -68,7 +68,7 @@ describe("SaveStoreUseCase", () => {
 
             expect(result.isSuccess()).toBe(true);
             expect(validatedStores[0]?.token).toBeUndefined();
-            expect(savedStores).toEqual([{ ...savedStoreData, repository: "other-repo" }]);
+            expect(savedStores.map(store => store.toData())).toEqual([{ ...savedStoreData, repository: "other-repo" }]);
         });
 
         it("does not save anything when the validation fails", async () => {

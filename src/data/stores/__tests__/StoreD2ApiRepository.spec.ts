@@ -129,7 +129,7 @@ describe("StoreD2ApiRepository", () => {
 
             await repository.save(withToken("ghp_legacy"));
 
-            expect(writes).toContain(`datastore save ${JSON.stringify(store)}`);
+            expect(writes).toContain(`datastore save ${JSON.stringify(storeData)}`);
         });
 
         it("should save the store in the data store without its sharing", async () => {
@@ -151,7 +151,7 @@ describe("StoreD2ApiRepository", () => {
 
             await repository.save(withToken("ghp_new"));
 
-            expect(writes).toEqual(["route POST store01", `datastore save ${JSON.stringify(store)}`]);
+            expect(writes).toEqual(["route POST store01", `datastore save ${JSON.stringify(storeData)}`]);
             expect(postedRoutes).toEqual([buildGithubStoreRoute(store, "ghp_new")]);
         });
 
@@ -172,7 +172,7 @@ describe("StoreD2ApiRepository", () => {
 
             await repository.save(store);
 
-            expect(writes).toEqual([`datastore save ${JSON.stringify(store)}`]);
+            expect(writes).toEqual([`datastore save ${JSON.stringify(storeData)}`]);
         });
 
         it("does not save the store when its route cannot be written", async () => {

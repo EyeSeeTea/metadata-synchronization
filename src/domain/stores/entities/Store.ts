@@ -4,10 +4,9 @@ import i18n from "../../../utils/i18n";
 import { Either } from "../../common/entities/Either";
 import { NamedRef, Sharing } from "../../common/entities/Ref";
 import { Id } from "../../common/entities/Schemas";
-import { hasPermissions } from "../../common/entities/ShareableEntity";
-import { Struct } from "../../common/entities/Struct";
+import { ShareableEntity } from "../../common/entities/ShareableEntity";
+import { SharingSetting } from "../../common/entities/SharingSetting";
 import { ModelValidation, validateModel, ValidationError } from "../../common/entities/Validations";
-import { User } from "../../user/entities/User";
 
 // The sharing says who can use and manage a store. It is missing when it is not known, and then saving must not change it.
 // The user is who created it, who can always use and manage it
@@ -20,7 +19,6 @@ export interface StoreData extends Partial<Sharing> {
     basePath?: string;
     default: boolean;
     deleted?: boolean;
-    user?: NamedRef;
 }
 
 // What a form can hold while it is being filled: it may not be a valid store yet
@@ -45,11 +43,36 @@ const connectionFormats = [
 /**
  * A store is a GitHub repository where packages are published. It cannot be built without its account
  * and repository, and a new one cannot exist without a token. The token is only an input: a store that
- * is read back never carries it.
+ * is read back never carries it. A store whose sharing is not known can only be managed by a global admin.
  */
-export class Store extends Struct<StoreData>() {
+export class Store extends ShareableEntity<StoreData> {
+    public readonly id: Id;
+    public readonly token?: string;
+    public readonly account: string;
+    public readonly repository: string;
+    public readonly branch?: string;
+    public readonly basePath?: string;
+    public readonly default: boolean;
+    public readonly deleted?: boolean;
+    public readonly publicAccess?: string;
+    public readonly userAccesses?: SharingSetting[];
+    public readonly userGroupAccesses?: SharingSetting[];
+    public readonly user?: NamedRef;
+
     private constructor(data: StoreData) {
         super(data);
+        this.id = data.id;
+        this.token = data.token;
+        this.account = data.account;
+        this.repository = data.repository;
+        this.branch = data.branch;
+        this.basePath = data.basePath;
+        this.default = data.default;
+        this.deleted = data.deleted;
+        this.publicAccess = data.publicAccess;
+        this.userAccesses = data.userAccesses;
+        this.userGroupAccesses = data.userGroupAccesses;
+        this.user = data.user;
     }
 
     static createNew(draft: Omit<StoreDraft, "id">): Either<ValidationError[], Store> {
@@ -76,18 +99,13 @@ export class Store extends Struct<StoreData>() {
         return key(this) === key(other);
     }
 
-    // A store whose sharing is not known can only be managed by a global admin
-    hasPermissions(permission: "read" | "write", currentUser: User): boolean {
-        return hasPermissions(this, permission, currentUser);
-    }
-
     withDefault(isDefault: boolean): Store {
-        return this._update({ default: isDefault });
+        return new Store({ ...this.data, default: isDefault });
     }
 
     // What leaves the domain or gets persisted: plain data that never carries the token
     toData(): StoreData {
-        return _.omit(this._getAttributes(), "token");
+        return _.omit(this.data, "token");
     }
 
     private static build(
