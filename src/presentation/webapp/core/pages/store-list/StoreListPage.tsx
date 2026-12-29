@@ -260,6 +260,7 @@ export const StoreListPage: React.FC = () => {
                     showOptions={{ title: false, dataSharing: false }}
                     title={i18n.t("Sharing settings for {{name}}", {
                         name: sharingMeta.object.name,
+                        interpolation: { escapeValue: false }, // the name has a "/", and React already escapes
                     })}
                     meta={sharingMeta}
                     onCancel={() => setStoreToShare(undefined)}
