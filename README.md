@@ -106,14 +106,12 @@ Install that ZIP, let the migration run, and then install the unmodified ZIP aga
 
 ### Upgrading from versions before the GitHub token move
 
-The GitHub token of a store used to be saved in the DHIS2 data store. It is now saved in a DHIS2 route, so the token is never stored by the app nor sent to the browser again. Migration 17 does the move and needs DHIS2 2.40 or later.
+Migration 17 moves the GitHub token of each store from the data store to a DHIS2 route (`GitHub store <account>/<repository> (<store id>)`). It needs DHIS2 2.40 or later and a user with the `ALL` authority, and it can be run again if it fails. The app never shows the token again: leave the field empty when editing a store to keep it.
 
--   **What changes.** Each store gets a route with the same id as the store, named `GitHub store <account>/<repository> (<store id>)`, that forwards the requests of the app to `https://api.github.com/**` with the token. DHIS2 never returns the token of a route, so the app cannot show it: when you edit a store, leave the token field empty to keep the current one or type a new one to replace it.
--   **Who can run it.** The migration is offered in a dialog when the first user opens the app after the upgrade, and you can also run it with `yarn migrate` (see [Migrations](#migrations)). That user needs the `F_ROUTE_PRIVATE_ADD` authority (or `F_ROUTE_PUBLIC_ADD`) to create the routes, as for the instances saved as routes since 2.25.0, and `F_ROUTE_DELETE` to delete a store later.
--   **If it fails.** The stores are only saved once all the routes have been written, so nothing changes in the data store and you can run the migration again.
--   **Share the routes.** The routes are created private: only their creator can use them, so after the upgrade only that user can use the stores. In the DHIS2 Route Manager, share each `GitHub store ...` route with the user groups that publish or import packages. Do not make them public: anyone who can read a route can send requests to GitHub with its token.
--   **Rotate the tokens.** The migration also removes the tokens that older versions left in the saved synchronization reports. Even so, every GitHub token that was in the data store must be considered exposed: create a new one in GitHub, enter it in the store, and revoke the old one.
--   **No way back.** DHIS2 does not return the token of a route, so an older version of the app cannot find the tokens after the migration.
+-   **Share the stores.** After the upgrade, only their creator and `ALL` users can use them. Share each one from the list of stores (`Sharing settings`): view access is enough to import and publish packages. Never give public access: anyone could use the token.
+-   **Authorities.** Creating a store needs `F_ROUTE_PRIVATE_ADD` (or `F_ROUTE_PUBLIC_ADD`), and deleting it `F_ROUTE_DELETE`.
+-   **Rotate the tokens.** Consider exposed every token that was in the data store: create a new one in GitHub, enter it in the store and revoke the old one.
+-   **No way back.** DHIS2 never returns the token of a route, so older versions of the app cannot use it.
 
 ## Migrations
 
